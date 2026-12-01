@@ -20,31 +20,24 @@ jobs:
   atualizar:
     runs-on: ubuntu-latest
     timeout-minutes: 340
+    env:
+      TEM_IA: ${{ secrets.GROQ_API_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
-      - name: Instalar tradutor gratuito (Argos Translate)
+      - name: Instalar Pillow (reduz as imagens)
+        run: pip install pillow
+      - name: Instalar tradutor gratuito (Argos) — só se não houver chave do Groq
+        if: env.TEM_IA != 'true'
         run: pip install argostranslate
         continue-on-error: true
-      - name: Instalar leitor de PDF (PyMuPDF)
-        run: pip install pymupdf pillow
-      - name: Buscar, traduzir e salvar as lições (Beginner, Jardim, Primários)
-        timeout-minutes: 120
+      - name: Buscar, traduzir, criar quizzes e salvar (Jardim e Primários)
+        timeout-minutes: 240
         env:
-          # Com chave de IA gratuita (Groq ou Gemini) usa a IA para organizar e traduzir; sem chave, usa o Argos (gratuito, roda aqui).
-          TRADUTOR: ${{ (secrets.GROQ_API_KEY != '' || secrets.GEMINI_API_KEY != '') && 'ia' || 'argos' }}
+          TRADUTOR: ${{ secrets.GROQ_API_KEY != '' && 'ia' || 'argos' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python tools/gerar_infantil.py auto
-      - name: Extrair e traduzir as lições em PDF (Juniores e Teens)
-        timeout-minutes: 150
-        continue-on-error: true   # se o PDF falhar, as outras lições continuam sendo salvas
-        env:
-          TRADUTOR: ${{ (secrets.GROQ_API_KEY != '' || secrets.GEMINI_API_KEY != '') && 'ia' || 'argos' }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python tools/gerar_pdf.py auto
+        run: python -u tools/gerar_infantil.py auto
       - name: Salvar alterações
         if: always()   # salva o progresso mesmo se a etapa anterior parar no meio
         run: |
