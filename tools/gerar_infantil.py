@@ -1,68 +1,56 @@
 #!/usr/bin/env python3
-"""Busca as lições infantojuvenis (Alive in Jesus) na API da Adventech, baixa as
-imagens, traduz o texto do inglês para o português e grava data/infantil/*.json.
+"""Busca as lições infantis (Jardim e Primários) do Alive in Jesus na API da Adventech, baixa as imagens
+(já reduzidas), traduz do inglês para o português, cria quiz e missão de cada dia com o Groq e grava
+data/infantil/*.json. Também mantém o repositório pequeno (apaga o que não é mais usado).
 
-Roda no GitHub Actions (que tem acesso livre à internet) — veja .github/workflows/infantil.yml.
+Roda no GitHub Actions — veja .github/workflows/infantil.yml.
 
 Uso:
   python tools/gerar_infantil.py                 # trimestre atual (e o próximo, se já existir)
   python tools/gerar_infantil.py 2026-04         # um trimestre específico
-  python tools/gerar_infantil.py 2026-04 pr,kd   # só alguns níveis
+  python tools/gerar_infantil.py 2026-04 pr      # só um nível
 
 Variáveis de ambiente (opcionais):
-  ANTHROPIC_API_KEY   usa o Claude para traduzir (melhor, linguagem de criança). Sem ela usa o Google Tradutor gratuito.
-  CLAUDE_MODEL        modelo do Claude (padrão: claude-haiku-5-5)
-  API_BASE            raiz da API (padrão: https://sabbath-school.adventech.io/api/v3/en/aij)
-  TRADUTOR            "google" | "claude" | "teste" (teste = não traduz de verdade; só para testar)
+  GROQ_API_KEY   liga a tradução e os quizzes com IA gratuita (Groq). Sem ela: tradução pelo Argos/Google, sem quizzes.
+  API_BASE       raiz da API (padrão: https://sabbath-school.adventech.io/api/v3/en/aij)
+  TRADUTOR       "ia" | "argos" | "google" | "teste" (teste não traduz de verdade; só para testar)
 """
-import datetime, hashlib, json, os, re, sys, time, urllib.parse, urllib.request, urllib.error
+import datetime, glob, hashlib, io, json, os, random, re, shutil, sys, time, urllib.parse, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import ia   # IA gratuita (Groq ou Gemini) para organizar e traduzir; só age se houver chave configurada
-# níveis cujo texto vem de PDF/extração e por isso é organizado pela IA (os de API já vêm estruturados)
-ORG_NIVEIS = {x.strip() for x in os.environ.get('ORGANIZAR_NIVEIS', 'bg,jr,tn').split(',') if x.strip()}
+import ia
 
 API = os.environ.get('API_BASE', 'https://sabbath-school.adventech.io/api/v3/en/aij').rstrip('/')
 OUT = 'data/infantil'
 IMG = 'img/infantil'
 CACHE_FILE = f'{OUT}/_traducao.json'
 UA = {'User-Agent': 'Mozilla/5.0 (licao-infantil; uso na igreja)'}
+IMG_MAX = 1100      # lado maior da imagem, em pixels
+IMG_QUALIDADE = 74  # qualidade do JPEG
 
-# código usado pela Adventech no final do id → nome mostrado no app. Níveis que não existirem são ignorados.
+# código usado pela Adventech no final do id → (nome, idade, emoji, perguntas por dia, alternativas por pergunta)
 NIVEIS = {
-    'bg': ('Beginner', '1 a 3 anos', '🐣'),
-    'kd': ('Jardim', '4 a 6 anos', '🌱'),
-    'pr': ('Primários', '7 a 9 anos', '⭐'),
-    'jr': ('Juniores', '10 a 12 anos', '🚀'),   # só existe em PDF: veja tools/gerar_pdf.py
-    'tn': ('Teens', '13 a 14 anos', '🎧'),       # só existe em PDF: veja tools/gerar_pdf.py
+    'kd': ('Jardim', '4 a 6 anos', '🌱', 2, 3),
+    'pr': ('Primários', '7 a 9 anos', '⭐', 3, 4),
 }
-
-def niveis_ativos():
-    """Lê tools/niveis_ativos.json (quais níveis baixar/mostrar)."""
-    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'niveis_ativos.json')
-    ativos = {'bg': False, 'kd': True, 'pr': True, 'jr': False, 'tn': False}
-    try:
-        ativos.update({k: bool(v) for k, v in json.load(open(p, encoding='utf8')).items() if not k.startswith('_')})
-    except Exception:
-        pass
-    return ativos
-
-ATIVOS = niveis_ativos()
+LEGADOS = ('bg', 'jr', 'tn')   # níveis que existiram antes: são apagados do repositório
+OBSOLETOS = ['tools/gerar_pdf.py', 'tools/fontes_pdf.json', 'tools/niveis_ativos.json', f'{OUT}/_organizado.json']
+MANTER_TRIMESTRES = 2          # quantos trimestres guardar por nível
 
 # ---------------------------------------------------------------- rede
 def http(url, data=None, headers=None, tries=3, raw=False):
     h = dict(UA); h.update(headers or {})
+    err = None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, data=data, headers=h)
             with urllib.request.urlopen(req, timeout=45) as r:
                 b = r.read()
                 return b if raw else json.loads(b.decode('utf8'))
-            wait = 2 * (i + 1)
         except urllib.error.HTTPError as e:
             if e.code in (404, 403, 410):
                 return None
             err = e
-            wait = int(os.environ.get('ESPERA_429', '20')) * (i + 1) if e.code == 429 else 2 * (i + 1)  # 429 = pedidos demais: espera mais
+            wait = int(os.environ.get('ESPERA_429', '20')) * (i + 1) if e.code == 429 else 2 * (i + 1)
         except ValueError:  # resposta não é JSON (ex.: página HTML de "não existe")
             return None
         except Exception as e:
@@ -123,11 +111,12 @@ def blocos(lista, nivel=0):
     return out
 
 # ---------------------------------------------------------------- tradução
-TRAD = os.environ.get('TRADUTOR') or ('ia' if ia.ATIVA else 'claude' if os.environ.get('ANTHROPIC_API_KEY') else 'google')  # gratuitos: "ia" (Groq/Gemini), "argos", "google"
+TRAD = os.environ.get('TRADUTOR') or ('ia' if ia.ATIVA else 'google')
 cache = {}
 if os.path.exists(CACHE_FILE):
     cache = json.load(open(CACHE_FILE, encoding='utf8'))
 chave = lambda s: hashlib.sha1(s.encode('utf8')).hexdigest()[:16]
+USADOS = set()   # chaves do cache usadas nesta execução (o resto é apagado no fim)
 
 SEP = '\n###\n'
 falhas_google = 0  # pedidos seguidos que falharam; com 3 desiste nesta execução (continua na próxima)
@@ -194,45 +183,16 @@ def t_argos(textos):
             res.append(None)
     return res
 
-PROMPT = ('Você traduz lições da Escola Sabatina infantil (igreja adventista) do inglês para o português do Brasil. '
-          'Use linguagem simples e carinhosa para crianças, mantenha os nomes bíblicos na forma usada na Bíblia em português '
-          '(ex.: Genesis→Gênesis, Noah→Noé) e preserve números e perguntas. Responda SOMENTE com um array JSON de strings, '
-          'na mesma ordem e quantidade do array recebido.')
-
-def t_claude(textos):
-    key = os.environ['ANTHROPIC_API_KEY']
-    model = os.environ.get('CLAUDE_MODEL', 'claude-haiku-5-5')
-    res = [None] * len(textos)
-    lote, tam = [], 0
-    def envia(idx):
-        body = json.dumps({'model': model, 'max_tokens': 8000, 'system': PROMPT,
-                           'messages': [{'role': 'user', 'content': json.dumps([textos[i] for i in idx], ensure_ascii=False)}]}).encode()
-        j = http('https://api.anthropic.com/v1/messages', data=body, headers={
-            'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'})
-        try:
-            txt = ''.join(c.get('text', '') for c in j['content'])
-            arr = json.loads(re.search(r'\[.*\]', txt, re.S).group(0))
-            if len(arr) == len(idx):
-                for i, v in zip(idx, arr): res[i] = str(v)
-        except Exception as e:
-            print('  Claude: resposta inesperada', e, file=sys.stderr)
-    for i, s in enumerate(textos):
-        lote.append(i); tam += len(s)
-        if tam > 6000 or len(lote) >= 40:
-            envia(lote); lote, tam = [], 0
-    if lote: envia(lote)
-    return res
-
 PROMPT_IA = ('Você traduz lições da Escola Sabatina infantil (igreja adventista) do inglês para o português do Brasil. '
              'Use linguagem simples e carinhosa para crianças, mantenha os nomes bíblicos na forma usada na Bíblia em português '
              '(ex.: Genesis→Gênesis, Noah→Noé), preserve números, perguntas e emojis. Você recebe um array JSON de textos e responde '
              'SOMENTE com um objeto JSON {"traducoes": [...]} com as traduções na mesma ordem e quantidade.')
 
 def t_ia(textos):
-    """Tradução com IA gratuita (Groq gpt-oss ou Gemini), em lotes pequenos por causa dos limites do plano grátis."""
+    """Tradução com o Groq, em lotes pequenos por causa dos limites do plano grátis."""
     res = [None] * len(textos)
     def envia(idx):
-        j = ia.gera([{'text': json.dumps([textos[i] for i in idx], ensure_ascii=False)}], PROMPT_IA)
+        j = ia.gera(json.dumps([textos[i] for i in idx], ensure_ascii=False), PROMPT_IA)
         lista = j.get('traducoes') if isinstance(j, dict) else j
         if isinstance(lista, list) and len(lista) == len(idx):
             for i, v in zip(idx, lista): res[i] = str(v).strip()
@@ -248,11 +208,12 @@ def traduz(textos):
     """Traduz uma lista de textos usando cache; devolve lista na mesma ordem."""
     falta = []
     for s in textos:
+        USADOS.add(chave(s))
         if chave(s) not in cache and s not in falta: falta.append(s)
     if falta:
         if TRAD == 'teste':
             novos = ['[PT] ' + s for s in falta]
-        elif TRAD in ('ia', 'gemini', 'groq'):
+        elif TRAD == 'ia':
             novos = t_ia(falta)
             faltam = [i for i, v in enumerate(novos) if v is None]
             if faltam:   # o que a IA não traduziu (cota/erro): tenta o Argos e, por último, o Google
@@ -263,11 +224,6 @@ def traduz(textos):
             novos = t_argos(falta)
             if all(v is None for v in novos):  # Argos indisponível: tenta o Google
                 novos = t_google(falta)
-        elif TRAD == 'claude':
-            novos = t_claude(falta)
-            if any(v is None for v in novos):  # o que o Claude não devolveu, tenta no Google
-                re_ = t_google([s for s, v in zip(falta, novos) if v is None]); it = iter(re_)
-                novos = [v if v is not None else next(it) for v in novos]
         else:
             novos = t_google(falta)
         for s, v in zip(falta, novos):
@@ -279,16 +235,37 @@ def traduz(textos):
 FALTOU = False
 class Incompleta(Exception): pass
 
+def salva_cache(podar=False):
+    if podar:
+        for k in [k for k in cache if k not in USADOS]:
+            del cache[k]
+    json.dump(cache, open(CACHE_FILE, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+
 # ---------------------------------------------------------------- semanas
 def baixa_img(url, pasta, nome):
-    ext = os.path.splitext(urllib.parse.urlparse(url).path)[1] or '.png'
-    rel = f'{pasta}/{nome}{ext}'
+    """Baixa a figura e guarda como JPEG reduzido (leve para o repositório e para o celular)."""
+    rel = f'{pasta}/{nome}.jpg'
     if os.path.exists(rel): return rel
     b = http(url, raw=True)
     if not b: return url  # não baixou: usa o link remoto
     os.makedirs(pasta, exist_ok=True)
-    open(rel, 'wb').write(b)
-    return rel
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(b))
+        if im.mode in ('RGBA', 'LA', 'P'):
+            im = im.convert('RGBA')
+            fundo = Image.new('RGB', im.size, (255, 253, 248))
+            fundo.paste(im, mask=im.split()[-1]); im = fundo
+        else:
+            im = im.convert('RGB')
+        im.thumbnail((IMG_MAX, IMG_MAX))
+        im.save(rel, 'JPEG', quality=IMG_QUALIDADE, optimize=True, progressive=True)
+        return rel
+    except Exception as e:  # sem Pillow ou imagem estranha: guarda como veio
+        ext = os.path.splitext(urllib.parse.urlparse(url).path)[1] or '.png'
+        rel = f'{pasta}/{nome}{ext}'
+        open(rel, 'wb').write(b)
+        return rel
 
 def semana(rid, n):
     j = http(f'{API}/{rid}/{n:02d}/index.json')
@@ -329,6 +306,36 @@ def traduz_semana(w):
         else: r['t_en'], r['t'] = en, x      # dia
     return w
 
+# ---------------------------------------------------------------- quiz e missão (Groq)
+def texto_dia(d):
+    return '\n'.join((b.get('x') or b['e']) for b in d['b'] if b['k'] in ('p', 'h', 'li') and (b.get('x') or b.get('e')))
+
+def quiz_semana(w, lv, antiga=None):
+    """Cria quiz e missão de cada dia e o desafio da semana (perguntas escolhidas dos dias)."""
+    nome, idade, _, n_perg, n_opc = NIVEIS[lv]
+    por_dia = []
+    for i, d in enumerate(w['days']):
+        r = ia.quiz_dia(texto_dia(d), idade, n_perg, n_opc)
+        if not r and antiga and i < len(antiga['days']):   # IA indisponível agora: aproveita o que já existia
+            od = antiga['days'][i]
+            if od.get('quiz') and len(od.get('b', [])) == len(d['b']):
+                r = {'q': od['quiz'], 'm': od.get('missao', '')}
+        if r:
+            d['quiz'] = r['q']
+            if r.get('m'): d['missao'] = r['m']
+            por_dia.append(list(r['q']))
+    # desafio da semana: até 6 perguntas, uma de cada dia por rodada
+    escolha, rodada = [], 0
+    while len(escolha) < 6 and any(len(q) > rodada for q in por_dia):
+        for q in por_dia:
+            if len(q) > rodada and len(escolha) < 6: escolha.append(q[rodada])
+        rodada += 1
+    if len(escolha) >= 4:
+        random.Random(w['n']).shuffle(escolha)
+        w['desafio'] = escolha
+    elif antiga and antiga.get('desafio'):
+        w['desafio'] = antiga['desafio']
+
 def trimestres(arg):
     if arg: return [arg]
     h = datetime.date.today()
@@ -337,23 +344,72 @@ def trimestres(arg):
     prox = f'{h.year + (q == 4)}-0{q % 4 + 1}'
     return [atual, prox]
 
+# ---------------------------------------------------------------- limpeza do repositório
+def remove_nivel_legado(itens):
+    for lv in LEGADOS:
+        for k in [k for k, v in itens.items() if v.get('lv') == lv]:
+            del itens[k]
+        for f in glob.glob(f'{OUT}/*-{lv}.json'):
+            os.remove(f); print('removido:', f)
+        for d in glob.glob(f'{IMG}/*-{lv}'):
+            shutil.rmtree(d, ignore_errors=True); print('removido:', d)
+
+def remove_trimestres_antigos(itens):
+    por_nivel = {}
+    for k, v in itens.items():
+        por_nivel.setdefault(v['lv'], []).append(v['q'])
+    for lv, qs in por_nivel.items():
+        manter = sorted(set(qs), reverse=True)[:MANTER_TRIMESTRES]
+        for k in [k for k, v in itens.items() if v['lv'] == lv and v['q'] not in manter]:
+            del itens[k]
+            if os.path.exists(f'{OUT}/{k}.json'):
+                os.remove(f'{OUT}/{k}.json'); print('removido (trimestre antigo):', k)
+
+def remove_imagens_orfas():
+    usadas = set()
+    for f in glob.glob(f'{OUT}/*.json'):
+        if os.path.basename(f) in ('index.json',) or os.path.basename(f).startswith('_'): continue
+        try:
+            d = json.load(open(f, encoding='utf8'))
+        except Exception:
+            return   # não conseguiu ler algum arquivo: por segurança não apaga nada
+        for w in d.get('weeks', []):
+            for dia in w.get('days', []):
+                for b in dia.get('b', []):
+                    if b.get('k') == 'img': usadas.add(os.path.normpath(b['src']))
+    if not usadas: return
+    apagadas = 0
+    for raiz, _, arqs in os.walk(IMG):
+        for a in arqs:
+            p = os.path.normpath(os.path.join(raiz, a))
+            if p not in usadas and not a.startswith('.'):
+                os.remove(p); apagadas += 1
+    for raiz, dirs, arqs in os.walk(IMG, topdown=False):
+        if raiz != IMG and not os.listdir(raiz): os.rmdir(raiz)
+    if apagadas: print(f'imagens sem uso removidas: {apagadas}')
+
+def tamanho(pasta):
+    return sum(os.path.getsize(os.path.join(r, a)) for r, _, fs in os.walk(pasta) for a in fs) / 1e6 if os.path.isdir(pasta) else 0
+
 def main():
     arg = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] != 'auto' else None
-    niveis = sys.argv[2].split(',') if len(sys.argv) > 2 else list(NIVEIS)
-    desligados = [n for n in niveis if not ATIVOS.get(n, True)]
-    niveis = [n for n in niveis if ATIVOS.get(n, True)]
-    if desligados: print('níveis desligados em tools/niveis_ativos.json (ignorados):', ', '.join(desligados))
+    niveis = [n for n in (sys.argv[2].split(',') if len(sys.argv) > 2 else list(NIVEIS)) if n in NIVEIS]
     os.makedirs(OUT, exist_ok=True)
     idx_path = f'{OUT}/index.json'
     idx = json.load(open(idx_path, encoding='utf8')) if os.path.exists(idx_path) else {'items': []}
     itens = {i['id']: i for i in idx['items']}
-    print(f'tradutor: {TRAD} | API: {API}')
+    print(f'tradutor: {TRAD} | quizzes: {"sim (Groq)" if ia.ATIVA else "não (sem GROQ_API_KEY)"} | API: {API}')
+    problemas = 0
     for q in trimestres(arg):
         for lv in niveis:
             rid = f'{q}-{lv}'
             if not http(f'{API}/{rid}/01/index.json', tries=1) and not os.path.exists(f'{OUT}/{rid}.json'):
                 print(f'{rid}: não encontrado (ignorado)'); continue
-            sems = []
+            antigo = {}
+            if os.path.exists(f'{OUT}/{rid}.json'):   # semanas já prontas ficam se esta execução não conseguir refazê-las
+                try: antigo = {w['n']: w for w in json.load(open(f'{OUT}/{rid}.json', encoding='utf8')).get('weeks', [])}
+                except Exception: antigo = {}
+            novas = {}
             for n in range(1, 15):
                 try:
                     w = semana(rid, n)
@@ -361,44 +417,38 @@ def main():
                         if n == 1: break
                         continue
                     print(f'{rid}: semana {n} ({sum(len(d["b"]) for d in w["days"])} blocos)')
-                    if lv in ORG_NIVEIS: ia.organiza_semana(w)
-                    sems.append(traduz_semana(w))
+                    traduz_semana(w)
+                    quiz_semana(w, lv, antigo.get(n))
+                    novas[n] = w
                 except Incompleta:
+                    problemas += 1
                     print(f'{rid}: semana {n} com tradução incompleta (fica para a próxima execução)', file=sys.stderr)
-                    json.dump(cache, open(CACHE_FILE, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
-                    continue
                 except Exception:
+                    problemas += 1
                     import traceback
                     print(f'{rid}: ERRO na semana {n} (pulada):', file=sys.stderr)
                     traceback.print_exc()
-                    continue
-                json.dump(cache, open(CACHE_FILE, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
-            if not sems: continue
-            nome, idade, emoji = NIVEIS.get(lv, (lv.upper(), '', '📖'))
-            doc = {'id': rid, 'q': q, 'lv': lv, 'nivel': nome, 'idade': idade, 'emoji': emoji,
-                   'modo': 'slides' if lv == 'bg' else 'dias', 'weeks': sems,
+                salva_cache(); ia.salva_quiz()
+            semanas = {**antigo, **novas}
+            if not semanas: continue
+            sems = [semanas[k] for k in sorted(semanas)]
+            nome, idade, emoji = NIVEIS[lv][:3]
+            doc = {'id': rid, 'q': q, 'lv': lv, 'nivel': nome, 'idade': idade, 'emoji': emoji, 'weeks': sems,
                    'gerado': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')}
             json.dump(doc, open(f'{OUT}/{rid}.json', 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
             itens[rid] = {'id': rid, 'q': q, 'lv': lv, 'nivel': nome, 'idade': idade, 'emoji': emoji,
                           'semanas': len(sems), 'file': f'data/infantil/{rid}.json'}
-    # níveis desligados: tira do índice e apaga os arquivos já gerados (dados e imagens)
-    import glob, shutil
-    try:  # níveis lidos de PDF (tools/fontes_pdf.json) não devem ser apagados aqui
-        cfg_pdf = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fontes_pdf.json'), encoding='utf8'))
-        por_pdf = {k for k, v in cfg_pdf.items() if not k.startswith('_') and v.get('ativo', True)}
-    except Exception:
-        por_pdf = set()
-    for lv, ligado in ATIVOS.items():
-        if ligado or lv in por_pdf: continue
-        for k in [k for k, v in itens.items() if v['lv'] == lv]:
-            del itens[k]
-        for f in glob.glob(f'{OUT}/*-{lv}.json'):
-            os.remove(f); print('removido:', f)
-        for d in glob.glob(f'{IMG}/*-{lv}'):
-            shutil.rmtree(d, ignore_errors=True); print('removido:', d)
+    # ---- limpeza: o repositório só guarda o que o app usa
+    remove_nivel_legado(itens)
+    remove_trimestres_antigos(itens)
+    for f in OBSOLETOS:
+        if os.path.exists(f): os.remove(f); print('removido (obsoleto):', f)
     ordem = sorted(itens.values(), key=lambda i: (i['q'], list(NIVEIS).index(i['lv']) if i['lv'] in NIVEIS else 9))
     json.dump({'items': ordem}, open(idx_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
-    print('índice atualizado:', len(ordem), 'níveis/trimestres')
+    remove_imagens_orfas()
+    if problemas == 0:   # execução completa: apaga do cache o que não é mais usado
+        salva_cache(podar=True); ia.salva_quiz(podar=True)
+    print(f'índice atualizado: {len(ordem)} níveis/trimestres | imagens: {tamanho(IMG):.1f} MB | dados: {tamanho(OUT):.1f} MB')
 
 if __name__ == '__main__':
     main()
