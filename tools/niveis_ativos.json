@@ -1,8 +1,0 @@
-{
-  "_ajuda": "true = o nível é baixado e aparece no app. false = não é baixado e é REMOVIDO do app e do repositório na próxima execução. Beginner está desligado até termos o link do material do ALUNO. Juniores e Teens usam os PDFs do aluno (veja fontes_pdf.json).",
-  "bg": false,
-  "kd": true,
-  "pr": true,
-  "jr": true,
-  "tn": true
-}
