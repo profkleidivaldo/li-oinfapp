@@ -30,6 +30,24 @@ button{font:inherit;color:inherit;cursor:pointer}
 .hoje .tx small{display:block;font-weight:700;opacity:.8;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
 .hoje .tx b{display:block;font-size:1.1rem;overflow:hidden;text-overflow:ellipsis}
 .hoje .go{flex:none;font-size:1.6rem;font-weight:900}
+.ref{color:var(--blue);font-weight:800;border-bottom:2px dotted currentColor;cursor:pointer;border-radius:4px}
+.ref:active{background:#e6f3ff}
+#bsheet{position:fixed;inset:0;background:#0008;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+#bsheet[hidden]{display:none}
+#bsheet .sc{background:#fffdf8;width:min(720px,100%);max-height:86%;border-radius:28px 28px 0 0;display:flex;flex-direction:column;padding-bottom:var(--safe-b,0px);box-shadow:0 -6px 30px #0004;animation:subir .2s ease-out}
+@keyframes subir{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+#bsheet .sh{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 18px 8px;font-family:"Caveat Brush",cursive;font-size:1.6rem;color:var(--blue)}
+#bsheet .x{min-width:48px;min-height:48px;border:0;border-radius:50%;background:#f4efe6;font-size:1.3rem}
+#bsheet .vs{display:flex;gap:8px;padding:0 18px 8px;flex-wrap:wrap}
+#bsheet .vs button,#bsheet .ft button{min-height:44px;padding:6px 14px;border-radius:999px;border:2px solid var(--line);background:#fff;font-weight:800}
+#bsheet .vs button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+#bsheet .bd{overflow:auto;padding:4px 18px 10px;flex:1;-webkit-overflow-scrolling:touch}
+#bsheet .bv{margin:0 0 8px;padding:6px 10px;border-radius:12px;line-height:1.6}
+#bsheet .bv.sel{background:#fff3c4}
+#bsheet .bv b{font-size:.62em;color:var(--blue);margin-right:6px;vertical-align:super}
+#bsheet .ft{display:flex;gap:8px;padding:8px 18px 16px;flex-wrap:wrap}
+#bsheet .ft button{flex:1;min-width:120px;background:var(--blue);border-color:var(--blue);color:#fff}
+#bsheet .ft button.alt{background:#fff;color:var(--ink);border-color:var(--line)}
 .me{display:flex;align-items:center;gap:8px;border:0;background:#f4efe6;border-radius:999px;padding:4px 12px 4px 6px;min-height:48px}
 .me .av{font-size:1.6rem;line-height:1}
 .me .st{display:flex;flex-direction:column;align-items:flex-start;font-weight:800;font-size:.78rem;line-height:1.15}
@@ -185,7 +203,7 @@ const ontem = () => { const d = new Date(Date.now() - 864e5); return d.getFullYe
 
 /* ================= progresso (fica só neste aparelho) ================= */
 const KEY = 'kids:v3';
-const padrao = () => ({ mascote: '🦁', nome: '', pts: 0, lidos: {}, quiz: {}, missoes: {}, desafio: {}, figs: {}, badges: {}, seq: 0, melhorSeq: 0, ultimo: '', som: false, fs: 21, lang: 'pt', lv: '', q: '' });
+const padrao = () => ({ mascote: '🦁', nome: '', pts: 0, lidos: {}, quiz: {}, missoes: {}, desafio: {}, figs: {}, badges: {}, seq: 0, melhorSeq: 0, ultimo: '', som: false, fs: 21, lang: 'pt', lv: '', q: '', ver: 'nvi' });
 let S;
 try {
   const salvo = JSON.parse(localStorage.getItem(KEY) || '{}'), pad = padrao();
@@ -255,6 +273,104 @@ function atividade() {
   S.ultimo = h; salva();
 }
 const seqAtual = () => (S.ultimo === hoje() || S.ultimo === ontem()) ? S.seq : 0;
+
+/* ================= leituras bíblicas em popup ================= */
+const LIVROS = ["Gênesis","Êxodo","Levítico","Números","Deuteronômio","Josué","Juízes","Rute","1 Samuel","2 Samuel","1 Reis","2 Reis","1 Crônicas","2 Crônicas","Esdras","Neemias","Ester","Jó","Salmos","Provérbios","Eclesiastes","Cantares","Isaías","Jeremias","Lamentações","Ezequiel","Daniel","Oséias","Joel","Amós","Obadias","Jonas","Miquéias","Naum","Habacuque","Sofonias","Ageu","Zacarias","Malaquias","Mateus","Marcos","Lucas","João","Atos","Romanos","1 Coríntios","2 Coríntios","Gálatas","Efésios","Filipenses","Colossenses","1 Tessalonicenses","2 Tessalonicenses","1 Timóteo","2 Timóteo","Tito","Filemom","Hebreus","Tiago","1 Pedro","2 Pedro","1 João","2 João","3 João","Judas","Apocalipse"];
+const CAPS = [50,40,27,36,34,24,21,4,31,24,22,25,29,36,10,13,10,42,150,31,12,8,66,52,5,48,12,14,3,9,1,4,7,3,3,3,2,14,4,28,16,24,21,28,16,16,13,6,6,4,4,5,3,6,4,3,1,13,5,5,3,5,1,1,1,22];
+const EN = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Solomon","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
+const semAc = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
+const ALIAS = {}, NOMES = new Set();
+function nome(n, i) { ALIAS[semAc(n)] = i; NOMES.add(n); NOMES.add(n.normalize('NFD').replace(/[\u0300-\u036f]/g, '')); }
+LIVROS.forEach((n, i) => { nome(n, i); const m = /^(\d) (.+)$/.exec(n); if (m) ['I', 'II', 'III'].forEach((r, k) => { if (k + 1 === +m[1]) nome(r + ' ' + m[2], i); }); });
+EN.forEach((n, i) => nome(n, i));
+[['Salmo', 18], ['Psalm', 18], ['Génesis', 0], ['Atos dos Apóstolos', 43], ['Actos', 43], ['Cantares de Salomão', 21], ['Cântico dos Cânticos', 21], ['Crônicas', 12], ['Crónicas', 12], ['Revelation', 65]].forEach(([n, i]) => nome(n, i));
+// os nomes com número (1 João, I João...) precisam vir antes de "João": ordena do maior para o menor
+const REF = new RegExp('(^|[^\\wÀ-ú])(' + [...NOMES].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, ' ?')).join('|') + ')\\.? ?(\\d{1,3}):(\\d{1,3})(?:[-–]\\d{1,3})?(?:(?:, ?| e ?)\\d{1,3}(?:[-–]\\d{1,3})?(?![:\\d]))*', 'gi');
+const escHtml = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/* escapa o texto e transforma "Gênesis 28:12" em botão que abre o popup */
+function rich(t) {
+  return escHtml(t).replace(REF, (m, pre, livro) => {
+    const b = ALIAS[semAc(livro)];
+    if (b == null) return m;
+    const spec = m.slice(pre.length + livro.length).replace(/^\.? ?/, '');
+    return `${pre}<span class="ref" role="button" tabindex="0" data-b="${b}" data-s="${spec}">${m.slice(pre.length)}</span>`;
+  });
+}
+function txt(tag, attrs, t) { const e = el(tag, attrs); e.innerHTML = rich(t); return e; }
+
+const VERS = [['nvi', 'NVI', 'Nova Versão Internacional'], ['acf', 'ACF', 'Almeida Corrigida Fiel'], ['aa', 'AA', 'Almeida Revisada Imprensa Bíblica']];
+const VURL = id => `https://raw.githubusercontent.com/thiagobodruk/biblia/master/json/${id}.json`;
+const BIBV = {};
+let bib = null;
+function parseBible(raw) {
+  const bs = Array.isArray(raw) ? raw : Object.values(raw);
+  const d = bs.map(b => (b.chapters || []).map(ch => (Array.isArray(ch) ? ch : (ch.verses || [])).map(v => typeof v === 'string' ? v : (v.text || ''))));
+  if (d.length < 66) throw new Error('bíblia incompleta');
+  return d;
+}
+const lerJson = async r => JSON.parse((await r.text()).replace(/^\uFEFF/, ''));
+async function loadBible(id) {
+  if (BIBV[id]) return BIBV[id];
+  const url = VURL(id); let c = null, d = null;
+  try { c = await caches.open('kids-biblia-v1'); } catch (e) {}
+  try { const h = c && await c.match(url); if (h) d = parseBible(await lerJson(h)); } catch (e) {}
+  if (!d) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 90000);
+    try {
+      const r = await fetch(url, { signal: ac.signal }); if (!r.ok) throw new Error('http ' + r.status);
+      const cp = r.clone(); d = parseBible(await lerJson(r));
+      if (c) try { await c.put(url, cp); } catch (e) {}
+    } finally { clearTimeout(t); }
+  }
+  return BIBV[id] = d;
+}
+function versiculos(s) {
+  const set = new Set();
+  s.split(/,| e ?/).forEach((p, i) => { p = (i ? p : p.replace(/^\d+:/, '')).trim(); const m = p.match(/^(\d+)(?:[-–](\d+))?/); if (m) for (let v = +m[1]; v <= +(m[2] || m[1]); v++) set.add(v); });
+  return set;
+}
+function abreLeitura(b, spec) {
+  b = +b; const c = parseInt(spec);
+  bib = { b, c, vs: versiculos(spec), full: false, label: `${LIVROS[b]} ${spec}` };
+  mostraLeitura();
+}
+function fechaLeitura() { const f = $('#bsheet'); if (f) f.hidden = true; bib = null; parar(); }
+async function mostraLeitura() {
+  let f = $('#bsheet');
+  if (!f) {
+    f = el('div', { id: 'bsheet', onclick: e => { if (e.target.id === 'bsheet') fechaLeitura(); } });
+    document.body.append(f);
+  }
+  f.hidden = false; parar();
+  const ver = S.ver;
+  const corpo = el('div', { class: 'bd' }, el('p', { class: 'small' }, BIBV[ver] ? '' : 'Carregando… (só na primeira vez; depois funciona sem internet)'));
+  const rodape = el('div', { class: 'ft' });
+  f.replaceChildren(el('div', { class: 'sc' },
+    el('div', { class: 'sh' }, el('span', null, bib.label), el('button', { class: 'x', 'aria-label': 'Fechar', onclick: fechaLeitura }, '✕')),
+    el('div', { class: 'vs' }, VERS.map(v => el('button', { class: v[0] === ver ? 'on' : '', title: v[2], onclick: () => { S.ver = v[0]; salva(); mostraLeitura(); } }, v[1]))),
+    corpo, rodape));
+  try {
+    const d = await loadBible(ver);
+    if (!bib || ver !== S.ver) return;
+    const vers = (d[bib.b][bib.c - 1] || []).map((t, i) => [i + 1, t]).filter(([n]) => bib.full || !bib.vs.size || bib.vs.has(n));
+    corpo.replaceChildren(...(vers.length ? vers.map(([n, t]) => el('div', { class: 'bv' + (bib.vs.has(n) ? ' sel' : ''), style: `font-size:var(--fs)` }, el('b', null, n), String(t).trim())) : [el('p', null, 'Passagem não encontrada nesta versão.')]));
+    const falas = vers.map(([, t]) => String(t).trim());
+    const btnOuvir = el('button', { class: 'alt', onclick: () => fala([bib.label.replace(':', ', versículo '), ...falas], btnOuvir) }, '🔊 Ouvir');
+    rodape.replaceChildren(btnOuvir,
+      bib.full ? el('button', { onclick: () => { if (bib.c > 1) { bib.c--; bib.vs = new Set(); bib.label = `${LIVROS[bib.b]} ${bib.c}`; mostraLeitura(); } } }, '← Anterior') : null,
+      bib.full ? el('button', { onclick: () => { if (bib.c < CAPS[bib.b]) { bib.c++; bib.vs = new Set(); bib.label = `${LIVROS[bib.b]} ${bib.c}`; mostraLeitura(); } } }, 'Próximo →')
+               : el('button', { onclick: () => { bib.full = true; mostraLeitura(); } }, `📖 Ler o capítulo ${bib.c}`));
+    if (bib.full) { const sel = corpo.querySelector('.sel'); if (sel) sel.scrollIntoView({ block: 'center' }); }
+  } catch (e) {
+    corpo.replaceChildren(el('p', null, 'Não foi possível carregar a Bíblia agora. Conecte-se à internet uma vez; depois ela funciona sem internet.'),
+      el('button', { class: 'tool', onclick: mostraLeitura }, 'Tentar de novo'));
+  }
+}
+document.addEventListener('click', e => { const r = e.target.closest && e.target.closest('.ref'); if (r) abreLeitura(r.dataset.b, r.dataset.s); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') fechaLeitura();
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('ref')) { e.preventDefault(); abreLeitura(e.target.dataset.b, e.target.dataset.s); }
+});
 
 /* ================= dados ================= */
 let qEscolhido = false;
@@ -382,19 +498,19 @@ async function telaDia(id, n, di) {
   const corpo = bl.map(b => {
     const t = tx(b);
     if (b.k === 'img') return el('figure', null, el('img', { src: b.src, alt: '', loading: 'lazy', onclick: () => zoom(b.src) }));
-    if (b.k === 'h') return el('h3', null, t);
+    if (b.k === 'h') return txt('h3', null, t);
     if (b.k === 'li') return null;
     if (b.k === 'p') {
       const nota = /^(l[êe]|leia|ler|read)\b/i.test(t.trim()), perg = /\?\s*$/.test(t);
       let c = nota ? 'nota' : perg ? 'perg' : '';
       if (!nota && !perg && primeiro) { c = 'cap'; primeiro = false; }
-      return el('p', { class: c }, t);
+      return txt('p', { class: c }, t);
     }
     return null;
   });
   // agrupa itens de lista consecutivos
   const final = []; let ul = null;
-  bl.forEach((b, i) => { if (b.k === 'li') { if (!ul) { ul = el('ul'); final.push(ul); } ul.append(el('li', null, tx(b))); } else { ul = null; final.push(corpo[i]); } });
+  bl.forEach((b, i) => { if (b.k === 'li') { if (!ul) { ul = el('ul'); final.push(ul); } ul.append(txt('li', null, tx(b))); } else { ul = null; final.push(corpo[i]); } });
   const lido = !!S.lidos[chave];
   const marca = el('button', { class: 'ck' + (lido ? ' on' : ''), 'aria-label': 'Marcar como lido', 'aria-pressed': lido ? 'true' : 'false', onclick: () => marcaLido(id, n, di, w) }, lido ? '✓' : '');
   const falas = [titulo, ...bl.filter(b => b.k !== 'img').map(tx)];
