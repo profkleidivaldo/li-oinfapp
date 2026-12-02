@@ -37,6 +37,7 @@ jobs:
         env:
           TRADUTOR: ${{ secrets.GROQ_API_KEY != '' && 'ia' || 'argos' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SEMANAS_IA: '1'   # semanas por nível que a IA processa a cada execução (aumente para 2 ou 3 se a cota do Groq sobrar)
         run: python -u tools/gerar_infantil.py auto
       - name: Salvar alterações
         if: always()   # salva o progresso mesmo se a etapa anterior parar no meio
