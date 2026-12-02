@@ -521,7 +521,12 @@ async function rota() {
 }
 addEventListener('hashchange', rota);
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
-if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) {
+  // quando um service worker novo assume, recarrega uma vez para mostrar o visual novo
+  let _recarregou = false, _tinha = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (_tinha && !_recarregou) { _recarregou = true; location.reload(); } _tinha = true; });
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {}));
+}
 rota();
 </script>
 </body>
