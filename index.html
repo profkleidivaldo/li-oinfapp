@@ -22,6 +22,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top{position:sticky;top:0;z-index:20;background:#fff;border-bottom:2px solid var(--line);padding:calc(8px + var(--safe-t)) 12px 8px;display:flex;align-items:center;gap:10px}
 .top .back{min-width:48px;min-height:48px;border:0;background:#f4efe6;border-radius:50%;font-size:24px}
 .top .brand{flex:1;min-width:0;font-family:"Caveat Brush",cursive;font-size:1.35rem;line-height:1.1;color:var(--blue);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top .logo{flex:none;width:36px;height:36px;border-radius:10px;font-size:1.7rem;line-height:36px;text-align:center}
+.hoje{display:flex;align-items:center;gap:14px;width:calc(100% - 32px);margin:10px 16px 4px;padding:14px 16px;border:0;border-radius:24px;background:linear-gradient(135deg,#ffb703,#ff8a1f);color:#3a2300;text-align:left;box-shadow:0 4px 0 #d97a00}
+.hoje:active{transform:translateY(2px);box-shadow:0 2px 0 #d97a00}
+.hoje .ic{flex:none;width:52px;height:52px;border-radius:16px;background:#fff;display:grid;place-items:center;font-size:1.9rem}
+.hoje .tx{flex:1;min-width:0;line-height:1.25}
+.hoje .tx small{display:block;font-weight:700;opacity:.8;font-size:.78rem;text-transform:uppercase;letter-spacing:.04em}
+.hoje .tx b{display:block;font-size:1.1rem;overflow:hidden;text-overflow:ellipsis}
+.hoje .go{flex:none;font-size:1.6rem;font-weight:900}
 .me{display:flex;align-items:center;gap:8px;border:0;background:#f4efe6;border-radius:999px;padding:4px 12px 4px 6px;min-height:48px}
 .me .av{font-size:1.6rem;line-height:1}
 .me .st{display:flex;flex-direction:column;align-items:flex-start;font-weight:800;font-size:.78rem;line-height:1.15}
@@ -174,7 +182,12 @@ const ontem = () => { const d = new Date(Date.now() - 864e5); return d.getFullYe
 const KEY = 'kids:v3';
 const padrao = () => ({ mascote: '🦁', nome: '', pts: 0, lidos: {}, quiz: {}, missoes: {}, desafio: {}, figs: {}, badges: {}, seq: 0, melhorSeq: 0, ultimo: '', som: false, fs: 21, lang: 'pt', lv: '', q: '' });
 let S;
-try { S = Object.assign(padrao(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = padrao(); }
+try {
+  const salvo = JSON.parse(localStorage.getItem(KEY) || '{}'), pad = padrao();
+  S = Object.assign({}, pad);
+  for (const k in salvo) if (salvo[k] != null && salvo[k] !== 'null' && salvo[k] !== 'undefined') S[k] = salvo[k];
+  if (!Number.isFinite(+S.pts)) S.pts = 0;
+} catch (e) { S = padrao(); }
 function salva() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function aplicaFonte() { document.documentElement.style.setProperty('--fs', S.fs + 'px'); }
 aplicaFonte();
@@ -239,9 +252,10 @@ function atividade() {
 const seqAtual = () => (S.ultimo === hoje() || S.ultimo === ontem()) ? S.seq : 0;
 
 /* ================= dados ================= */
+let qEscolhido = false;
 let INDEX = null; const DOCS = {};
 async function carregaIndex() {
-  try { const r = await fetch('data/infantil/index.json', { cache: 'no-cache' }); INDEX = (await r.json()).items || []; }
+  try { const r = await fetch('data/infantil/index.json', { cache: 'no-cache' }); INDEX = ((await r.json()).items || []).filter(i => i.lv === 'kd' || i.lv === 'pr'); }
   catch (e) { INDEX = []; }
   return INDEX;
 }
@@ -255,13 +269,26 @@ async function doc(id) {
 const tx = b => S.lang === 'en' ? (b.e || b.x || '') : (b.x || b.e || '');
 const dataBR = s => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ''); if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); const i = /(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return i ? new Date(Date.UTC(+i[1], +i[2] - 1, +i[3])) : null; };
 const ehDiaSemana = t => /^(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|sabbath|saturday)/i.test((t || '').trim());
-function semanaAtual(w) { const a = dataBR(w.start), b = dataBR(w.end); if (!a || !b) return false; const h = new Date(); const t = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()); return t >= a && t <= b + 864e5 - 1; }
+function semanaAtual(w) { const a = dataBR(w.start), b = dataBR(w.end); if (!a || !b) return false; const h = new Date(); const t = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()); return t >= a.getTime() && t <= b.getTime(); }
+const EMOJI_NIVEL = { kd: '🌱', pr: '⭐' };
+const emojiDe = v => (v && v.emoji && v.emoji !== 'null') ? v.emoji : (EMOJI_NIVEL[v && v.lv] || '📖');
+/* acha a semana de hoje (e o dia certo) no trimestre aberto, ou onde a criança parou */
+function acharHoje(item, d) {
+  if (!d || !d.weeks || !d.weeks.length) return null;
+  const h = new Date(), t = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate());
+  let w = d.weeks.find(semanaAtual), atual = !!w;
+  if (!w) w = d.weeks.find(x => x.days.some((_, i) => !S.lidos[`${item.id}|${x.n}|${i}`])) || d.weeks[d.weeks.length - 1];
+  let di = atual ? w.days.findIndex(x => { const dt = dataBR(x.d); return dt && dt.getTime() === t; }) : -1;
+  if (di < 0) { di = w.days.findIndex((_, i) => !S.lidos[`${item.id}|${w.n}|${i}`]); if (di < 0) di = 0; }
+  return { w, di, atual };
+}
 
 /* ================= cabeçalho ================= */
 function cabecalho() {
   const top = $('#top'); const n = nivelDe(S.pts); const rota = location.hash.replace(/^#/, '');
   top.replaceChildren(
     rota ? el('button', { class: 'back', 'aria-label': 'Voltar', onclick: voltar }, '←') : null,
+    el('img', { class: 'logo', src: 'icon.svg', alt: '', width: 36, height: 36, onerror: e => { e.target.replaceWith(el('span', { class: 'logo' }, '📖')); } }),
     el('div', { class: 'brand' }, 'Escola Sabatina Kids'),
     el('button', { class: 'me', 'aria-label': 'Meu perfil e conquistas', onclick: () => { location.hash = '#perfil'; } },
       el('span', { class: 'av' }, S.mascote),
@@ -283,15 +310,25 @@ async function telaInicio() {
   const niveis = [...new Map(INDEX.map(i => [i.lv, i])).values()];
   if (!niveis.some(n => n.lv === S.lv)) S.lv = niveis[0].lv;
   const trims = INDEX.filter(i => i.lv === S.lv).map(i => i.q).sort().reverse();
-  if (!trims.includes(S.q)) S.q = trims[0];
+  const h0 = new Date(), qHoje = h0.getFullYear() + '-0' + (Math.floor(h0.getMonth() / 3) + 1);
+  if (!qEscolhido && trims.includes(qHoje)) S.q = qHoje;
+  if (!trims.includes(S.q)) S.q = trims.includes(qHoje) ? qHoje : trims[0];
   const item = INDEX.find(i => i.lv === S.lv && i.q === S.q) || INDEX[0];
   const d = await doc(item.id);
   const n = nivelDe(S.pts), prox = NIVEIS[n + 1];
   const pct = prox ? Math.round((S.pts - NIVEIS[n][0]) / (prox[0] - NIVEIS[n][0]) * 100) : 100;
   const semanas = d ? d.weeks : [];
+  const hj = acharHoje(item, d);
+  const btnHoje = hj ? el('button', { class: 'hoje', onclick: () => { location.hash = `#w/${item.id}/${hj.w.n}/${hj.di}`; } },
+    el('span', { class: 'ic' }, hj.atual ? '📍' : '▶️'),
+    el('span', { class: 'tx' }, el('small', null, hj.atual ? 'Hoje · ir direto' : 'Continuar de onde parou'),
+      el('b', null, `Lição ${hj.w.n}${hj.w.title ? ' · ' + hj.w.title : ''}`),
+      el('span', { class: 'small' }, (() => { const dt = dataBR(hj.w.days[hj.di].d); return dt ? DIAS[dt.getUTCDay()].charAt(0) + DIAS[dt.getUTCDay()].slice(1).toLowerCase() : 'Dia ' + (hj.di + 1); })())),
+    el('span', { class: 'go' }, '›')) : null;
   app.replaceChildren(
-    el('div', { class: 'chips', role: 'tablist' }, niveis.map(v => el('button', { class: 'chip' + (v.lv === S.lv ? ' on' : ''), onclick: () => { S.lv = v.lv; salva(); telaInicio(); } }, `${v.emoji} ${v.nivel} · ${v.idade}`))),
-    trims.length > 1 ? el('div', { class: 'chips', style: 'padding-top:0' }, trims.map(q => el('button', { class: 'chip' + (q === S.q ? ' on' : ''), onclick: () => { S.q = q; salva(); telaInicio(); } }, q.replace('-0', ' · ') + 'º tri'))) : null,
+    el('div', { class: 'chips', role: 'tablist' }, niveis.map(v => el('button', { class: 'chip' + (v.lv === S.lv ? ' on' : ''), onclick: () => { S.lv = v.lv; salva(); telaInicio(); } }, `${emojiDe(v)} ${v.nivel || ''} · ${v.idade || ''}`))),
+    trims.length > 1 ? el('div', { class: 'chips', style: 'padding-top:0' }, trims.map(q => el('button', { class: 'chip' + (q === S.q ? ' on' : ''), onclick: () => { S.q = q; qEscolhido = true; salva(); telaInicio(); } }, q.replace('-0', ' · ') + 'º tri'))) : null,
+    btnHoje,
     el('div', { class: 'welcome' }, el('div', { class: 'av' }, S.mascote),
       el('div', { style: 'flex:1;min-width:0' }, el('b', null, `Oi${S.nome ? ', ' + S.nome : ''}! ${NIVEIS[n][2]} ${NIVEIS[n][1]}`),
         el('div', { class: 'bar', style: 'margin:6px 0 2px' }, el('i', { style: `width:${pct}%` })),
