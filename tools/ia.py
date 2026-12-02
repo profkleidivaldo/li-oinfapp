@@ -18,6 +18,7 @@ ATIVA = bool(GROQ_KEY)
 QUIZ_FILE = 'data/infantil/_quiz.json'
 
 _falhas = 0
+CHAMADAS = 0          # quantos pedidos ao Groq foram feitos nesta execução
 _avisou = False
 _quiz = None
 USADOS_QUIZ = set()
@@ -25,6 +26,11 @@ USADOS_QUIZ = set()
 
 class Cota(Exception):
     pass
+
+
+def disponivel():
+    """False quando a IA desistiu nesta execução (cota do dia ou erros seguidos)."""
+    return ATIVA and _falhas < 3
 
 
 # ------------------------------------------------------------------ chamada ao Groq
@@ -58,7 +64,7 @@ def _req(body, tries=4):
 
 def gera(texto, sistema):
     """Pergunta ao Groq e devolve o JSON respondido (dict), ou None se falhar."""
-    global _falhas, _avisou
+    global _falhas, _avisou, CHAMADAS
     if not ATIVA:
         return None
     if _falhas >= 3:
@@ -66,6 +72,7 @@ def gera(texto, sistema):
             print('  IA indisponível agora (cota/erros); o que faltar será feito na próxima execução.', file=sys.stderr)
             _avisou = True
         return None
+    CHAMADAS += 1
     for m in GROQ_MODELOS:
         body = {'model': m, 'temperature': 0.3, 'max_completion_tokens': 8000,
                 'response_format': {'type': 'json_object'},
