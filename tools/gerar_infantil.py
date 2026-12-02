@@ -14,6 +14,7 @@ Variáveis de ambiente (opcionais):
   GROQ_API_KEY   liga a tradução e os quizzes com IA gratuita (Groq). Sem ela: tradução pelo Argos/Google, sem quizzes.
   API_BASE       raiz da API (padrão: https://sabbath-school.adventech.io/api/v3/en/aij)
   TRADUTOR       "ia" | "argos" | "google" | "teste" (teste não traduz de verdade; só para testar)
+  SEMANAS_IA     quantas semanas por nível a IA processa em cada execução (padrão 1, para não estourar a cota grátis)
 """
 import datetime, glob, hashlib, io, json, os, random, re, shutil, sys, time, urllib.parse, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +36,7 @@ NIVEIS = {
 LEGADOS = ('bg', 'jr', 'tn')   # níveis que existiram antes: são apagados do repositório
 OBSOLETOS = ['tools/gerar_pdf.py', 'tools/fontes_pdf.json', 'tools/niveis_ativos.json', f'{OUT}/_organizado.json']
 MANTER_TRIMESTRES = 2          # quantos trimestres guardar por nível
+SEMANAS_IA = max(0, int(os.environ.get('SEMANAS_IA', '1') or 1))   # semanas por nível, por execução, que podem gastar a IA
 
 # ---------------------------------------------------------------- rede
 def http(url, data=None, headers=None, tries=3, raw=False):
@@ -267,8 +269,8 @@ def baixa_img(url, pasta, nome):
         open(rel, 'wb').write(b)
         return rel
 
-def semana(rid, n):
-    j = http(f'{API}/{rid}/{n:02d}/index.json')
+def semana(rid, n, j=None):
+    j = j or http(f'{API}/{rid}/{n:02d}/index.json')
     if not j or not j.get('segments'): return None
     pasta = f'{IMG}/{rid}'
     dias, contador = [], 0
@@ -335,6 +337,30 @@ def quiz_semana(w, lv, antiga=None):
         w['desafio'] = escolha
     elif antiga and antiga.get('desafio'):
         w['desafio'] = antiga['desafio']
+    if ia.disponivel():
+        w['qz'] = 1     # quiz concluído: esta semana não gasta mais IA nas próximas execuções
+
+
+# ---------------------------------------------------------------- ordem e orçamento da IA
+def _data(txt):
+    m = re.search(r'(\d{1,2})/(\d{1,2})/(\d{4})', txt or '')
+    if m: return datetime.date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    m = re.search(r'(\d{4})-(\d{2})-(\d{2})', txt or '')
+    return datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+
+def prioridade(j, n, hoje=None):
+    """Menor = primeiro: a semana de hoje, depois as próximas, depois as passadas."""
+    hoje = hoje or datetime.date.today()
+    a, b = _data(j.get('startDate')), _data(j.get('endDate'))
+    if a and b:
+        if a <= hoje <= b: return (0, 0)
+        if a > hoje: return (1, (a - hoje).days)
+        return (2, (hoje - b).days)
+    return (3, n)
+
+def precisa_ia(antiga):
+    """Semana nova (falta traduzir e criar quiz) ou antiga sem quiz concluído."""
+    return antiga is None or (ia.ATIVA and not antiga.get('qz'))
 
 def trimestres(arg):
     if arg: return [arg]
@@ -398,8 +424,11 @@ def main():
     idx_path = f'{OUT}/index.json'
     idx = json.load(open(idx_path, encoding='utf8')) if os.path.exists(idx_path) else {'items': []}
     itens = {i['id']: i for i in idx['items']}
+    print(f'IA: no máximo {SEMANAS_IA} semana(s) por nível em cada execução, começando pela semana de hoje')
     print(f'tradutor: {TRAD} | quizzes: {"sim (Groq)" if ia.ATIVA else "não (sem GROQ_API_KEY)"} | API: {API}')
     problemas = 0
+    puladas = 0
+    ORCAMENTO = {lv: SEMANAS_IA for lv in NIVEIS}
     for q in trimestres(arg):
         for lv in niveis:
             rid = f'{q}-{lv}'
@@ -410,14 +439,33 @@ def main():
                 try: antigo = {w['n']: w for w in json.load(open(f'{OUT}/{rid}.json', encoding='utf8')).get('weeks', [])}
                 except Exception: antigo = {}
             novas = {}
+            # 1) só consulta o cabeçalho das semanas (barato) para saber a ordem; 2) processa a de hoje primeiro
+            js = {}
             for n in range(1, 15):
+                j = http(f'{API}/{rid}/{n:02d}/index.json')
+                if not j or not j.get('segments'):
+                    if n == 1: break
+                    continue
+                js[n] = j
+            usa_ia = ia.ATIVA and TRAD == 'ia'
+            for n in sorted(js, key=lambda k: prioridade(js[k], k)):
+                if antigo.get(n) and not precisa_ia(antigo.get(n)):
+                    continue                                   # semana pronta: não gasta nada
+                if usa_ia and ORCAMENTO[lv] <= 0:
+                    puladas += 1
+                    print(f'{rid}: semana {n} fica para a próxima execução (limite de {SEMANAS_IA} semana(s) com IA por nível)')
+                    continue
+                chamadas0 = ia.CHAMADAS
                 try:
-                    w = semana(rid, n)
-                    if not w:
-                        if n == 1: break
-                        continue
-                    print(f'{rid}: semana {n} ({sum(len(d["b"]) for d in w["days"])} blocos)')
-                    traduz_semana(w)
+                    a = antigo.get(n)
+                    if a and a.get('days') and all('t_en' in d or not d.get('t') for d in a['days']):
+                        w = a                                   # já traduzida (e com imagens): só falta o quiz
+                        print(f'{rid}: semana {n} (só quiz)')
+                    else:
+                        w = semana(rid, n, js[n])
+                        if not w: continue
+                        print(f'{rid}: semana {n} ({sum(len(d["b"]) for d in w["days"])} blocos)')
+                        traduz_semana(w)
                     quiz_semana(w, lv, antigo.get(n))
                     novas[n] = w
                 except Incompleta:
@@ -428,6 +476,8 @@ def main():
                     import traceback
                     print(f'{rid}: ERRO na semana {n} (pulada):', file=sys.stderr)
                     traceback.print_exc()
+                if usa_ia and ia.CHAMADAS > chamadas0:
+                    ORCAMENTO[lv] -= 1                          # só conta se de fato usou a IA (cache não conta)
                 salva_cache(); ia.salva_quiz()
             semanas = {**antigo, **novas}
             if not semanas: continue
@@ -446,7 +496,7 @@ def main():
     ordem = sorted(itens.values(), key=lambda i: (i['q'], list(NIVEIS).index(i['lv']) if i['lv'] in NIVEIS else 9))
     json.dump({'items': ordem}, open(idx_path, 'w', encoding='utf8'), ensure_ascii=False, indent=1)
     remove_imagens_orfas()
-    if problemas == 0:   # execução completa: apaga do cache o que não é mais usado
+    if problemas == 0 and puladas == 0:   # tudo pronto: apaga do cache o que não é mais usado
         salva_cache(podar=True); ia.salva_quiz(podar=True)
     print(f'índice atualizado: {len(ordem)} níveis/trimestres | imagens: {tamanho(IMG):.1f} MB | dados: {tamanho(OUT):.1f} MB')
 
