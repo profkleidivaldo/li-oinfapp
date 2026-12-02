@@ -169,6 +169,11 @@ function el(t, a, ...ch) {
   for (const c of ch.flat(3)) { if (c == null || c === false) continue; e.append(c.nodeType ? c : document.createTextNode(c)); }
   return e;
 }
+/* replaceChildren/append escrevem "null" na tela quando recebem null: aqui eles ignoram null, undefined e false */
+(function () {
+  const filtra = f => function (...a) { return f.apply(this, a.flat(3).filter(x => x != null && x !== false)); };
+  Element.prototype.replaceChildren = filtra(Element.prototype.replaceChildren);
+})();
 const CORES = ['#2F7BC9', '#E0562A', '#2FA86B', '#8A5BC9', '#E39B16', '#D9468F', '#1AA0A8'];
 const DIAS = ['DOMINGO', 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA', 'SÁBADO'];
 const CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
