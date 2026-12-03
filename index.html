@@ -103,6 +103,22 @@ h1,h2,h3{font-family:"Caveat Brush",cursive;font-weight:400;margin:0}
 .body li::marker{color:var(--dia)}
 .body figure{margin:1em -4px;border-radius:22px;overflow:hidden;background:#f4efe6}
 .body figure img{width:100%;display:block;cursor:zoom-in}
+/* ---------- Iniciantes: história em slides ---------- */
+.sl{padding:6px 16px 0}
+.slfig{position:relative;margin:0;border-radius:24px;overflow:hidden;background:#f4efe6;box-shadow:0 4px 0 var(--line);touch-action:pan-y}
+.slfig img{display:block;width:100%;max-height:58vh;object-fit:contain;cursor:zoom-in}
+.slfig .ttl{position:absolute;left:0;right:0;padding:16px 14px;text-align:center;font-family:"Caveat Brush",cursive;font-size:clamp(2rem,9vw,3.2rem);line-height:1;color:#64636F;text-shadow:0 2px 0 #fff9,0 0 14px #fff8}
+.slfig .ttl.top{top:0}.slfig .ttl.bottom{bottom:0}
+.sltxt{margin-top:12px;padding:14px 16px;border-radius:20px;background:#fff;border:2px solid var(--line);border-left:8px solid var(--sc,var(--dia))}
+.sltxt p{margin:0 0 .8em}.sltxt p:last-child{margin:0}
+.gesto{font-style:normal;font-weight:800;font-size:.78em;background:#fff3c4;color:#8a5a00;border-radius:999px;padding:1px 9px;white-space:nowrap}
+.slnav{display:grid;grid-template-columns:64px 1fr 64px;gap:10px;align-items:center;margin:12px 0 4px}
+.slnav .btn{padding:8px 0}
+.slmid{text-align:center;font-weight:800;font-size:.9rem;color:var(--soft)}
+.sldots{display:flex;gap:7px;justify-content:center;margin-top:6px}
+.sldots i{width:12px;height:12px;border-radius:50%;background:#eadfce}
+.sldots i.on{background:var(--dia);transform:scale(1.3)}
+.slact{display:grid;gap:10px;margin-top:10px}
 .callout{margin:1.2em 18px;padding:16px 22px;border:3px solid var(--pink);background:var(--pinkbg);border-radius:34px;font-family:Kalam,cursive;font-size:1.05em;line-height:1.45}
 .callout b{display:block;font-family:"Caveat Brush";font-weight:400;font-size:1.5rem;color:var(--pink);line-height:1.1;margin-bottom:2px}
 .callout .go{display:flex;align-items:center;gap:10px;margin-top:10px;font-family:Nunito;font-weight:800;font-size:.95rem;min-height:48px;border:0;background:none;padding:0;text-align:left}
@@ -376,7 +392,7 @@ document.addEventListener('keydown', e => {
 let qEscolhido = false;
 let INDEX = null; const DOCS = {};
 async function carregaIndex() {
-  try { const r = await fetch('data/infantil/index.json', { cache: 'no-cache' }); INDEX = ((await r.json()).items || []).filter(i => i.lv === 'kd' || i.lv === 'pr'); }
+  try { const r = await fetch('data/infantil/index.json', { cache: 'no-cache' }); INDEX = ((await r.json()).items || []).filter(i => i.lv === 'bg' || i.lv === 'kd' || i.lv === 'pr'); }
   catch (e) { INDEX = []; }
   return INDEX;
 }
@@ -391,9 +407,12 @@ const tx = b => S.lang === 'en' ? (b.e || b.x || '') : (b.x || b.e || '');
 const dataBR = s => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ''); if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); const i = /(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return i ? new Date(Date.UTC(+i[1], +i[2] - 1, +i[3])) : null; };
 const ehDiaSemana = t => /^(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|sabbath|saturday)/i.test((t || '').trim());
 function semanaAtual(w) { const a = dataBR(w.start), b = dataBR(w.end); if (!a || !b) return false; const h = new Date(); const t = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()); return t >= a.getTime() && t <= b.getTime(); }
-const EMOJI_NIVEL = { kd: '🌱', pr: '⭐' };
+const EMOJI_NIVEL = { bg: '🐣', kd: '🌱', pr: '⭐' };
 /* nomes exibidos na interface (a base de dados continua com os nomes originais) */
-const NOME_NIVEL = { kd: 'Infantis' };
+const NOME_NIVEL = { bg: 'Iniciantes', kd: 'Infantis' };
+const ROT_TIPO = { story: 'HISTÓRIA', play: 'BRINCAR', pais: 'PARA OS PAIS' };
+const TAB_TIPO = { story: '📖 História', play: '🎲 Brincar', pais: '👪 Pais' };
+const rotuloDia = (dia, di) => { if (dia.tipo) return ROT_TIPO[dia.tipo] || ('PARTE ' + (di + 1)); const dt = dataBR(dia.d); return dt ? DIAS[dt.getUTCDay()] : 'DIA ' + (di + 1); };
 const nomeNivel = v => NOME_NIVEL[v && v.lv] || (v && v.nivel) || '';
 const emojiDe = v => (v && v.emoji && v.emoji !== 'null') ? v.emoji : (EMOJI_NIVEL[v && v.lv] || '📖');
 /* acha a semana de hoje (e o dia certo) no trimestre aberto, ou onde a criança parou */
@@ -451,7 +470,7 @@ async function telaInicio() {
     el('span', { class: 'ic' }, hj.atual ? '📍' : '▶️'),
     el('span', { class: 'tx' }, el('small', null, hj.atual ? 'Hoje · ir direto' : 'Continuar de onde parou'),
       el('b', null, `Lição ${hj.w.n}${hj.w.title ? ' · ' + hj.w.title : ''}`),
-      el('span', { class: 'small' }, (() => { const dt = dataBR(hj.w.days[hj.di].d); return dt ? DIAS[dt.getUTCDay()].charAt(0) + DIAS[dt.getUTCDay()].slice(1).toLowerCase() : 'Dia ' + (hj.di + 1); })())),
+      el('span', { class: 'small' }, (() => { const r = rotuloDia(hj.w.days[hj.di], hj.di); return r.charAt(0) + r.slice(1).toLowerCase(); })())),
     el('span', { class: 'go' }, '›')) : null;
   app.replaceChildren(
     el('div', { class: 'chips', role: 'tablist' }, niveis.map(v => el('button', { class: 'chip' + (v.lv === S.lv ? ' on' : ''), onclick: () => { S.lv = v.lv; salva(); telaInicio(); } }, `${emojiDe(v)} ${nomeNivel(v)} · ${v.idade || ''}`))),
@@ -494,8 +513,7 @@ async function telaDia(id, n, di) {
   if (!w) { app.replaceChildren(el('div', { class: 'empty' }, el('div', { class: 'big' }, '🤔'), 'Não achei essa lição.')); return; }
   di = Math.max(0, Math.min(w.days.length - 1, di || 0));
   const dia = w.days[di]; const cor = CORES[di % CORES.length]; const chave = `${id}|${n}|${di}`;
-  const dt = dataBR(dia.d);
-  const rotulo = dt ? DIAS[dt.getUTCDay()] : 'DIA ' + (di + 1);
+  const rotulo = dia.sub && dia.tipo ? (S.lang === 'en' ? (dia.sub_en || dia.sub) : dia.sub).toUpperCase() : rotuloDia(dia, di);
   let bl = dia.b.slice(); let titulo = S.lang === 'en' ? (dia.t_en || dia.t) : dia.t;
   const eh = ehDiaSemana(titulo);
   if (eh) { const i = bl.findIndex(b => b.k === 'h'); if (i >= 0) { titulo = tx(bl[i]); bl.splice(i, 1); } }
@@ -527,10 +545,11 @@ async function telaDia(id, n, di) {
   const ultimo = di === w.days.length - 1;
   app.replaceChildren(
     el('div', { class: 'weekhead' }, el('h2', null, `Lição ${w.n}${w.title ? ' · ' + (S.lang === 'en' ? (w.title_en || w.title) : w.title) : ''}`)),
-    el('div', { class: 'tabs', style: `--c:${cor}` }, w.days.map((x, i) => { const dd = dataBR(x.d); return el('button', { class: 'tab' + (i === di ? ' on' : '') + (S.lidos[`${id}|${n}|${i}`] ? ' ok' : ''), style: `--c:${CORES[i % CORES.length]}`, onclick: () => { location.replace(`#w/${id}/${n}/${i}`); }, 'aria-label': `Dia ${i + 1}` }, dd ? CURTO[dd.getUTCDay()] : 'Dia ' + (i + 1)); })),
+    el('div', { class: 'tabs', style: `--c:${cor}` }, w.days.map((x, i) => { const dd = dataBR(x.d); return el('button', { class: 'tab' + (i === di ? ' on' : '') + (S.lidos[`${id}|${n}|${i}`] ? ' ok' : ''), style: `--c:${CORES[i % CORES.length]}`, onclick: () => { location.replace(`#w/${id}/${n}/${i}`); }, 'aria-label': x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : `Dia ${i + 1}` }, x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : dd ? CURTO[dd.getUTCDay()] : 'Dia ' + (i + 1)); })),
     el('article', { style: `--dia:${cor}` },
       hero ? el('figure', { class: 'hero' }, el('img', { src: hero.src, alt: '', onclick: () => zoom(hero.src) })) : null,
-      el('div', { class: 'dayhead' + (hero ? '' : ' nohero') }, el('div', { class: 'lab' }, marca, el('span', { class: 'wd' }, rotulo)), el('h1', null, titulo)),
+      el('div', { class: 'dayhead' + (hero ? '' : ' nohero') }, el('div', { class: 'lab' }, marca, el('span', { class: 'wd' }, rotulo)), dia.slides ? null : el('h1', null, titulo)),
+      dia.slides ? visorSlides(dia, cor, chave, id, n, di, w) : null,
       el('div', { class: 'body' }, final),
       dia.missao ? el('div', { class: 'callout' }, el('b', null, '🎯 Missão do dia'), dia.missao,
         el('button', { class: 'go' + (missaoFeita ? ' on' : ''), onclick: () => feitaMissao(id, n, di, w) }, el('i', null, missaoFeita ? '✓' : ''), missaoFeita ? 'Missão cumprida! 🎉' : 'Eu fiz! (+15 ⭐)')) : null,
@@ -539,14 +558,48 @@ async function telaDia(id, n, di) {
         el('button', { class: 'tool', onclick: () => { S.fs = Math.min(34, S.fs + 2); salva(); aplicaFonte(); } }, 'A+'),
         el('button', { class: 'tool' + (S.lang === 'en' ? ' on' : ''), onclick: () => { S.lang = S.lang === 'en' ? 'pt' : 'en'; salva(); telaDia(id, n, di); } }, S.lang === 'en' ? 'Ver em português' : 'Ver em inglês')),
       el('div', { class: 'actions', style: `--c:${cor}` },
-        btnOuvir,
+        dia.slides ? null : btnOuvir,
         dia.quiz && dia.quiz.length ? el('button', { class: 'btn', onclick: () => { location.hash = `#q/${id}/${n}/${di}`; } }, qdone ? `🎯 Quiz ${'⭐'.repeat(qdone.s)}` : '🎯 Quiz do dia') : null,
-        di > 0 ? el('button', { class: 'btn alt', onclick: () => location.replace(`#w/${id}/${n}/${di - 1}`) }, '◀ Dia anterior') : null,
-        !ultimo ? el('button', { class: 'btn', onclick: () => location.replace(`#w/${id}/${n}/${di + 1}`) }, 'Próximo dia ▶') : (w.desafio && w.desafio.length ? el('button', { class: 'btn full', style: '--c:#E0562A', onclick: () => { location.hash = `#c/${id}/${n}`; } }, S.desafio[`${id}|${n}`] ? `🏆 Desafio da semana · ${S.desafio[`${id}|${n}`].pct}%` : '🏆 Desafio da semana') : null)
+        di > 0 ? el('button', { class: 'btn alt', onclick: () => location.replace(`#w/${id}/${n}/${di - 1}`) }, dia.tipo ? '◀ Parte anterior' : '◀ Dia anterior') : null,
+        !ultimo ? el('button', { class: 'btn', onclick: () => location.replace(`#w/${id}/${n}/${di + 1}`) }, dia.tipo ? 'Próxima parte ▶' : 'Próximo dia ▶') : (w.desafio && w.desafio.length ? el('button', { class: 'btn full', style: '--c:#E0562A', onclick: () => { location.hash = `#c/${id}/${n}`; } }, S.desafio[`${id}|${n}`] ? `🏆 Desafio da semana · ${S.desafio[`${id}|${n}`].pct}%` : '🏆 Desafio da semana') : null)
       )
     )
   );
   window.scrollTo(0, 0);
+}
+/* ---- Iniciantes: história em slides (imagem + texto), com setas, deslizar e leitura em voz alta ---- */
+let SLIDE = { k: '', i: 0 };
+const RE_GESTO = /\(([^()\d<&]{2,30})\)/g;      // dicas de gesto: (abraço), (cócegas)...
+const semGestos = t => t.replace(/\([^()\d]{2,30}\)/g, '').replace(/\s+([,.!?])/g, '$1').replace(/\s{2,}/g, ' ').trim();
+function txtG(t) { const p = el('p'); p.innerHTML = rich(t).replace(RE_GESTO, '<em class="gesto">$1</em>'); return p; }
+function visorSlides(dia, cor, chave, id, n, di, w) {
+  const sl = dia.slides; const total = sl.length;
+  if (SLIDE.k !== chave) SLIDE = { k: chave, i: 0 };
+  const box = el('div', { class: 'sl', style: `--dia:${cor}` });
+  const lido = !!S.lidos[chave];
+  function vai(d) { const j = Math.max(0, Math.min(total - 1, SLIDE.i + d)); if (j === SLIDE.i) return; parar(); SLIDE.i = j; pinta(); }
+  function pinta() {
+    const i = SLIDE.i, s = sl[i]; const ps = s.b.map(tx);
+    const capa = i === 0 && ps.join(' ').length <= 80;
+    const fig = el('figure', { class: 'slfig' },
+      s.img ? el('img', { src: s.img, alt: '', onclick: () => zoom(s.img) }) : null,
+      capa ? el('div', { class: 'ttl ' + (s.al === 'bottom' ? 'bottom' : 'top') }, ps.join(' ')) : null);
+    let x0 = null;
+    fig.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+    fig.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) vai(dx < 0 ? 1 : -1); });
+    const ouvir = el('button', { class: 'btn alt', onclick: () => fala([semGestos(ps.join(' '))], ouvir) }, '🔊 Ouvir');
+    const ultimo = i === total - 1;
+    box.replaceChildren(fig,
+      capa ? null : el('div', { class: 'sltxt', style: s.c ? `--sc:${s.c}` : '' }, s.b.map(b => txtG(tx(b)))),
+      el('div', { class: 'slnav' },
+        el('button', { class: 'btn', 'aria-label': 'Slide anterior', disabled: i === 0, onclick: () => vai(-1) }, '◀'),
+        el('div', null, el('div', { class: 'slmid' }, `${i + 1} / ${total}`), el('div', { class: 'sldots' }, sl.map((_, k) => el('i', { class: k === i ? 'on' : '' })))),
+        el('button', { class: 'btn', 'aria-label': 'Próximo slide', disabled: ultimo, onclick: () => vai(1) }, '▶')),
+      el('div', { class: 'slact' }, ouvir,
+        ultimo && !lido ? el('button', { class: 'btn full', style: '--c:#2FA86B', onclick: () => marcaLido(id, n, di, w) }, '✅ Terminamos a história! (+10 ⭐)') : null));
+  }
+  pinta();
+  return box;
 }
 function marcaLido(id, n, di, w) {
   const k = `${id}|${n}|${di}`;
