@@ -392,6 +392,9 @@ const dataBR = s => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ''); i
 const ehDiaSemana = t => /^(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|sabbath|saturday)/i.test((t || '').trim());
 function semanaAtual(w) { const a = dataBR(w.start), b = dataBR(w.end); if (!a || !b) return false; const h = new Date(); const t = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()); return t >= a.getTime() && t <= b.getTime(); }
 const EMOJI_NIVEL = { kd: '🌱', pr: '⭐' };
+/* nomes exibidos na interface (a base de dados continua com os nomes originais) */
+const NOME_NIVEL = { kd: 'Infantis' };
+const nomeNivel = v => NOME_NIVEL[v && v.lv] || (v && v.nivel) || '';
 const emojiDe = v => (v && v.emoji && v.emoji !== 'null') ? v.emoji : (EMOJI_NIVEL[v && v.lv] || '📖');
 /* acha a semana de hoje (e o dia certo) no trimestre aberto, ou onde a criança parou */
 function acharHoje(item, d) {
@@ -416,9 +419,13 @@ function cabecalho() {
       el('span', { class: 'st' }, el('span', null, `⭐ ${S.pts}${seqAtual() ? '  🔥 ' + seqAtual() : ''}`), el('span', null, NIVEIS[n][1])))
   );
 }
+/* volta para uma tela já aberta sem empilhar histórico (evita o ciclo lição ⇄ quiz) */
+function irPara(h) {
+  if (_rotaAnterior === h && history.length > 1) history.back(); else location.replace(h);
+}
 function voltar() {
   const r = location.hash.replace(/^#/, '').split('/');
-  if (r[0] === 'q' || r[0] === 'c') location.hash = `#w/${r[1]}/${r[2]}` + (r[0] === 'q' ? `/${r[3]}` : '');
+  if (r[0] === 'q' || r[0] === 'c') irPara(`#w/${r[1]}/${r[2]}` + (r[0] === 'q' ? `/${r[3]}` : ''));
   else if (history.length > 1) history.back(); else location.hash = '';
 }
 
@@ -447,7 +454,7 @@ async function telaInicio() {
       el('span', { class: 'small' }, (() => { const dt = dataBR(hj.w.days[hj.di].d); return dt ? DIAS[dt.getUTCDay()].charAt(0) + DIAS[dt.getUTCDay()].slice(1).toLowerCase() : 'Dia ' + (hj.di + 1); })())),
     el('span', { class: 'go' }, '›')) : null;
   app.replaceChildren(
-    el('div', { class: 'chips', role: 'tablist' }, niveis.map(v => el('button', { class: 'chip' + (v.lv === S.lv ? ' on' : ''), onclick: () => { S.lv = v.lv; salva(); telaInicio(); } }, `${emojiDe(v)} ${v.nivel || ''} · ${v.idade || ''}`))),
+    el('div', { class: 'chips', role: 'tablist' }, niveis.map(v => el('button', { class: 'chip' + (v.lv === S.lv ? ' on' : ''), onclick: () => { S.lv = v.lv; salva(); telaInicio(); } }, `${emojiDe(v)} ${nomeNivel(v)} · ${v.idade || ''}`))),
     trims.length > 1 ? el('div', { class: 'chips', style: 'padding-top:0' }, trims.map(q => el('button', { class: 'chip' + (q === S.q ? ' on' : ''), onclick: () => { S.q = q; qEscolhido = true; salva(); telaInicio(); } }, q.replace('-0', ' · ') + 'º tri'))) : null,
     btnHoje,
     el('div', { class: 'welcome' }, el('div', { class: 'av' }, S.mascote),
@@ -606,7 +613,7 @@ async function telaQuiz(id, n, di) {
     if (!ant) { S.quiz[k] = { s: r.est, d: hoje() }; ganha(r.pontos + (r.est === 3 ? 10 : 0), r.est === 3 ? 'nota 10!' : 'no quiz!'); }
     else if (r.est > ant.s) { ant.s = r.est; salva(); medalhas(); }
     S.quiz[k].s = Math.max(S.quiz[k].s, r.est); salva(); cabecalho();
-  }, () => { location.hash = `#w/${id}/${n}/${di}`; });
+  }, () => irPara(`#w/${id}/${n}/${di}`));
 }
 async function telaDesafio(id, n) {
   const d = await doc(id); const w = d && d.weeks.find(x => x.n === n);
@@ -618,7 +625,7 @@ async function telaDesafio(id, n) {
     if (!ant) { S.desafio[k] = { pct: r.pct, d: hoje() }; ganha(20 + (r.pct === 100 ? 20 : 0) + r.pontos, 'no desafio!'); }
     else if (r.pct > ant.pct) { ant.pct = r.pct; salva(); medalhas(); }
     cabecalho();
-  }, () => { location.hash = `#w/${id}/${n}/${w.days.length - 1}`; });
+  }, () => irPara(`#w/${id}/${n}/${w.days.length - 1}`));
 }
 
 /* ================= perfil ================= */
@@ -664,7 +671,9 @@ async function compartilha() {
 }
 
 /* ================= rotas ================= */
+let _rotaAtual = location.hash, _rotaAnterior = '';
 async function rota() {
+  _rotaAnterior = _rotaAtual; _rotaAtual = location.hash;
   const r = location.hash.replace(/^#/, '').split('/');
   cabecalho(); parar();
   try {
