@@ -4,7 +4,7 @@
    - Dados (data/): rede primeiro (pega lições novas); sem internet usa a cópia guardada.
    - Imagens: guardadas na primeira vez que aparecem.
    - Fontes do Google: guardadas (stale-while-revalidate). */
-const SHELL = "kids-shell-v5";   // suba este número sempre que mudar o visual
+const SHELL = "kids-shell-v6";   // suba este número sempre que mudar o visual
 const IMGC = "kids-img-v1";
 const FONTC = "kids-font-v1";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./config.js", "./icon.svg",
