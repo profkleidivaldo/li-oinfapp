@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Busca as lições infantis (Jardim e Primários) do Alive in Jesus na API da Adventech, baixa as imagens
+"""Busca as lições infantis (Iniciantes, Jardim e Primários) do Alive in Jesus na API da Adventech, baixa as imagens
 (já reduzidas), traduz do inglês para o português, cria quiz e missão de cada dia com o Groq e grava
 data/infantil/*.json. Também mantém o repositório pequeno (apaga o que não é mais usado).
 
@@ -30,10 +30,11 @@ IMG_QUALIDADE = 74  # qualidade do JPEG
 
 # código usado pela Adventech no final do id → (nome, idade, emoji, perguntas por dia, alternativas por pergunta)
 NIVEIS = {
+    'bg': ('Iniciantes', '1 a 3 anos', '🐣', 0, 0),   # história em slides + atividades + texto para os pais (sem quiz)
     'kd': ('Jardim', '4 a 6 anos', '🌱', 2, 3),
     'pr': ('Primários', '7 a 9 anos', '⭐', 3, 4),
 }
-LEGADOS = ('bg', 'jr', 'tn')   # níveis que existiram antes: são apagados do repositório
+LEGADOS = ('jr', 'tn')   # níveis que existiram antes: são apagados do repositório
 OBSOLETOS = ['tools/gerar_pdf.py', 'tools/fontes_pdf.json', 'tools/niveis_ativos.json', f'{OUT}/_organizado.json']
 MANTER_TRIMESTRES = 2          # quantos trimestres guardar por nível
 SEMANAS_IA = max(0, int(os.environ.get('SEMANAS_IA', '1') or 1))   # semanas por nível, por execução, que podem gastar a IA
@@ -81,7 +82,7 @@ def limpa(md):
     s = re.sub(r'^\s{0,3}#{1,6}\s*', '', s)
     return re.sub(r'[ \t]+', ' ', s).strip()
 
-def blocos(lista, nivel=0):
+def blocos(lista, nivel=0, bg=False):
     """Converte os blocos da API em blocos simples: p, h, li, img (excertos bíblicos são ignorados)."""
     out = []
     if not isinstance(lista, list):
@@ -92,7 +93,10 @@ def blocos(lista, nivel=0):
         t = b.get('type')
         if t == 'paragraph':
             x = limpa(b.get('markdown'))
-            if x: out.append({'k': 'p', 'e': x})
+            if x:
+                est = ((b.get('style') or {}).get('text') or {})
+                # Iniciantes: títulos de atividade ("Create", "Explore"...) vêm como parágrafo grande e curto
+                out.append({'k': 'h' if (bg and est.get('size') == 'lg' and len(x) <= 30) else 'p', 'e': x})
         elif t == 'heading':
             x = limpa(b.get('markdown'))
             if x: out.append({'k': 'h', 'e': x})
@@ -102,10 +106,12 @@ def blocos(lista, nivel=0):
                     continue
                 x = limpa(it.get('markdown'))
                 if x: out.append({'k': 'li', 'e': x})
-                out += blocos(it.get('nested'), nivel + 1)
+                out += blocos(it.get('nested'), nivel + 1, bg)
         elif t == 'image':
             if isinstance(b.get('src'), str) and b['src']:
                 out.append({'k': 'img', 'src': b['src'], 'e': limpa(b.get('caption'))})
+        elif t == 'blockquote' and bg and b.get('items'):
+            out += blocos(b['items'], nivel + 1, bg)      # citações (Ellen White, Salmos) da seção "para os pais"
         elif t in ('question', 'quote', 'blockquote', 'callout'):
             x = limpa(b.get('markdown') or b.get('text'))
             if x: out.append({'k': 'p', 'e': x})
@@ -269,9 +275,47 @@ def baixa_img(url, pasta, nome):
         open(rel, 'wb').write(b)
         return rel
 
+def semana_bg(rid, n, j):
+    """Iniciantes: cada segmento vira uma "seção" (abas). A história vem em slides (imagem + texto).
+    seção = {t, tipo: story|play|pais, sub?, slides?: [{img, al, c?, b:[{k:'p', e}]}], b:[...]}"""
+    pasta = f'{IMG}/{rid}'
+    secoes = []
+    for seg in j['segments']:
+        if not isinstance(seg, dict): continue
+        nome = seg.get('name') or ''
+        tipo = 'story' if seg.get('type') == 'story' else ('play' if 'play' in nome else 'pais')
+        sec = {'t': limpa(seg.get('title')), 'tipo': tipo, 'd': '', 'b': []}
+        if seg.get('subtitle'): sec['sub'] = limpa(seg['subtitle'])
+        if tipo == 'story':
+            slides, k = [], 0
+            for blk in seg.get('blocks') or []:
+                for it in (blk.get('items') or []) if isinstance(blk, dict) else []:
+                    if not isinstance(it, dict) or it.get('type') != 'story-slide': continue
+                    img = ''
+                    if it.get('image'):
+                        img = baixa_img(it['image'], pasta, f'{n:02d}-{k:02d}')
+                    k += 1
+                    paras = [limpa(x) for x in re.split(r'\\\n|\n', it.get('markdown') or '')]
+                    paras = [x for x in paras if x]
+                    if not slides and len(paras) > 1 and sum(map(len, paras)) < 80:
+                        paras = [' '.join(paras)]                 # capa: título numa frase só
+                    sl = {'img': img, 'al': it.get('alignment') or 'bottom', 'b': [{'k': 'p', 'e': x} for x in paras]}
+                    cor = (((it.get('style') or {}).get('block')) or {}).get('backgroundColor') or ''
+                    if re.fullmatch(r'#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?', cor): sl['c'] = cor[:7]
+                    if sl['img'] or sl['b']: slides.append(sl)
+            if not slides: continue
+            sec['slides'] = slides
+        else:
+            sec['b'] = blocos(seg.get('blocks'), bg=True)
+            if not sec['b']: continue
+        secoes.append(sec)
+    if not secoes: return None
+    return {'n': n, 'title': limpa(j.get('title')), 'start': j.get('startDate') or '', 'end': j.get('endDate') or '', 'days': secoes}
+
 def semana(rid, n, j=None):
     j = j or http(f'{API}/{rid}/{n:02d}/index.json')
     if not j or not j.get('segments'): return None
+    if rid.endswith('-bg'): return semana_bg(rid, n, j)
     pasta = f'{IMG}/{rid}'
     dias, contador = [], 0
     for seg in j['segments']:
@@ -288,24 +332,25 @@ def semana(rid, n, j=None):
     return {'n': n, 'title': limpa(j.get('title')), 'start': j.get('startDate') or '', 'end': j.get('endDate') or '', 'days': dias}
 
 def traduz_semana(w):
-    refs = []
-    def add(d, campo='e'):
-        if d.get(campo): refs.append(d)
+    refs = []   # (objeto, campo)
+    def add(d, campo):
+        if d.get(campo): refs.append((d, campo))
     add(w, 'title')
     for d in w['days']:
-        add(d, 't')
-        for b in d['b']: add(b)
+        add(d, 't'); add(d, 'sub')
+        for b in d['b']: add(b, 'e')
+        for sl in d.get('slides', []):
+            for b in sl['b']: add(b, 'e')
     # guarda o original em inglês e preenche o português
-    orig = [(r.get('e') if 'e' in r else r.get('title') if r is w else r.get('t')) for r in refs]
+    orig = [d[c] for d, c in refs]
     global FALTOU
     FALTOU = False
     pt = traduz(orig)
     if FALTOU:
         raise Incompleta()  # não salva semana com pedaços em inglês; o que já foi traduzido fica no cache
-    for r, en, x in zip(refs, orig, pt):
-        if r is w: r['title_en'], r['title'] = en, x
-        elif 'k' in r: r['x'] = x           # bloco: e=inglês, x=português
-        else: r['t_en'], r['t'] = en, x      # dia
+    for (d, c), en, x in zip(refs, orig, pt):
+        if c == 'e': d['x'] = x                      # bloco: e=inglês, x=português
+        else: d[c + '_en'], d[c] = en, x             # título/dia/subtítulo: *_en=inglês, campo=português
     return w
 
 # ---------------------------------------------------------------- quiz e missão (Groq)
@@ -403,6 +448,8 @@ def remove_imagens_orfas():
             for dia in w.get('days', []):
                 for b in dia.get('b', []):
                     if b.get('k') == 'img': usadas.add(os.path.normpath(b['src']))
+                for sl in dia.get('slides', []):
+                    if sl.get('img'): usadas.add(os.path.normpath(sl['img']))
     if not usadas: return
     apagadas = 0
     for raiz, _, arqs in os.walk(IMG):
@@ -466,7 +513,8 @@ def main():
                         if not w: continue
                         print(f'{rid}: semana {n} ({sum(len(d["b"]) for d in w["days"])} blocos)')
                         traduz_semana(w)
-                    quiz_semana(w, lv, antigo.get(n))
+                    if lv == 'bg': w['qz'] = 1             # Iniciantes não tem quiz: semana pronta após traduzir
+                    else: quiz_semana(w, lv, antigo.get(n))
                     novas[n] = w
                 except Incompleta:
                     problemas += 1
