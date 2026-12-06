@@ -75,6 +75,7 @@ h1,h2,h3{font-family:"Caveat Brush",cursive;font-weight:400;margin:0}
 .card .dots i{width:11px;height:11px;border-radius:50%;background:#eadfce}
 .card .dots i.on{background:#3cb371}
 .card .stk{margin-left:auto;font-size:1.8rem}
+.card .stk img{display:block;height:58px;width:auto;max-width:74px;object-fit:contain;filter:drop-shadow(0 1px 2px rgba(0,0,0,.25))}
 /* ---------- página do dia ---------- */
 .weekhead{padding:14px 16px 0}
 .weekhead h2{font-size:1.9rem;line-height:1.05;color:var(--soft)}
@@ -163,9 +164,10 @@ input.nm{width:100%;min-height:52px;font:inherit;font-weight:800;border:3px soli
 .badge{border:2px solid var(--line);border-radius:18px;padding:10px 4px;text-align:center;background:#fff;font-size:.72rem;font-weight:800;line-height:1.2}
 .badge em{display:block;font-style:normal;font-size:2.2rem;line-height:1.2}
 .badge.off{filter:grayscale(1);opacity:.45}
-.album{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
-.sticker{aspect-ratio:1;border-radius:18px;border:3px dashed var(--line);display:grid;place-items:center;font-size:2.2rem;background:#fff}
-.sticker.got{border:3px solid #ffb703;background:#fff8e1}
+.album{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sticker{aspect-ratio:1;border-radius:18px;border:3px dashed var(--line);display:grid;place-items:center;font-size:2.2rem;background:#fff;overflow:hidden}
+.sticker.got{border:3px solid #ffd77a;background:#fff8e1;padding:3px}
+.sticker img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.2))}
 .sticker.off{font-size:1.3rem;color:var(--line);font-weight:900}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
 .danger{color:#c0392b}
@@ -174,6 +176,12 @@ input.nm{width:100%;min-height:52px;font:inherit;font-weight:800;border:3px soli
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .pop{position:fixed;inset:0;z-index:50;background:rgba(20,20,40,.85);display:grid;place-items:center;padding:12px}
 .pop img{max-width:100%;max-height:100%;border-radius:12px}
+.figpop{z-index:80}
+.figcard{background:#fff;border-radius:26px;padding:16px 22px 14px;text-align:center;display:grid;gap:6px;justify-items:center;max-width:88vw;animation:figin .5s cubic-bezier(.2,1.4,.4,1)}
+.figcard img{width:min(62vw,280px);height:auto;max-height:46vh;object-fit:contain;border-radius:0;filter:drop-shadow(0 3px 6px rgba(0,0,0,.25))}
+.figcard b{font-family:"Caveat Brush";font-weight:400;font-size:1.9rem;color:var(--blue)}
+.figcard small{font-weight:800;color:var(--soft)}
+@keyframes figin{from{transform:scale(.4) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
 .conf{position:fixed;top:-30px;z-index:70;pointer-events:none;animation:cai 1.9s ease-in forwards}
 @keyframes cai{to{transform:translateY(110vh) rotate(540deg);opacity:.8}}
 .empty{padding:40px 24px;text-align:center;color:var(--soft)}
@@ -208,12 +216,35 @@ function el(t, a, ...ch) {
   const filtra = f => function (...a) { return f.apply(this, a.flat(3).filter(x => x != null && x !== false)); };
   Element.prototype.replaceChildren = filtra(Element.prototype.replaceChildren);
 })();
+const FIGS = [
+  ['noe-1', 'Noé'], ['davi-1', 'Davi'], ['moises-1', 'Moisés'], ['ester-1', 'Ester'],
+  ['daniel-1', 'Daniel'], ['josue-1', 'Josué'], ['rute-1', 'Rute'], ['samuel-1', 'Samuel'],
+  ['elias-1', 'Elias'], ['neemias-1', 'Neemias'], ['pedro-1', 'Pedro'], ['paulo-1', 'Paulo'],
+  ['jonas-1', 'Jonas'], ['abraao-1', 'Abraão'], ['maria-1', 'Maria'], ['jesus-1', 'Jesus'],
+  ['noe-2', 'Noé'], ['davi-2', 'Davi'], ['moises-2', 'Moisés'], ['ester-2', 'Ester'],
+  ['pedro-2', 'Pedro'], ['paulo-2', 'Paulo'], ['maria-2', 'Maria'], ['davi-3', 'Davi'],
+  ['moises-3', 'Moisés'], ['ester-3', 'Ester'], ['josue-2', 'Josué'], ['rute-2', 'Rute'],
+  ['samuel-2', 'Samuel'], ['elias-2', 'Elias'], ['neemias-2', 'Neemias'], ['pedro-3', 'Pedro'],
+  ['paulo-3', 'Paulo'], ['maria-3', 'Maria']
+];  // [arquivo em img/figurinhas/, nome] — na ordem em que são ganhas
+const figInfo = v => FIGS.find(f => f[0] === v);
+// figurinha = imagem; se o valor for um emoji de versões antigas do app, mostra o emoji
+const figEl = v => { const f = figInfo(v); return f ? el('img', { src: `img/figurinhas/${f[0]}.webp`, alt: `Figurinha ${f[1]}`, decoding: 'async', draggable: 'false' }) : el('span', null, v); };
+function proximaFig() {   // primeira figurinha que a criança ainda não tem; se já tem todas, repete em ciclo
+  const tem = new Set(Object.values(S.figs));
+  const nova = FIGS.find(f => !tem.has(f[0]));
+  return (nova || FIGS[Object.keys(S.figs).length % FIGS.length])[0];
+}
+function premioFig(v) {
+  const f = figInfo(v); if (!f) return;
+  const p = el('div', { class: 'pop figpop', onclick: () => p.remove() }, el('div', { class: 'figcard' }, el('small', null, '🎉 Nova figurinha!'), figEl(v), el('b', null, f[1]), el('small', null, 'Toque para fechar')));
+  document.body.append(p); setTimeout(() => p.remove(), 6000);
+}
 const CORES = ['#2F7BC9', '#E0562A', '#2FA86B', '#8A5BC9', '#E39B16', '#D9468F', '#1AA0A8'];
 const DIAS = ['DOMINGO', 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA', 'SÁBADO'];
 const CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const MASCOTES = ['🦁', '🐑', '🕊️', '🐻', '🦉', '🐢', '🦊', '🐬'];
 const NIVEIS = [[0, 'Semente', '🌱'], [100, 'Broto', '🌿'], [250, 'Aventureiro', '🧭'], [500, 'Explorador', '🗺️'], [900, 'Mestre', '🏅'], [1500, 'Campeão', '🏆']];
-const FIGURINHAS = ['🦁', '🐑', '🕊️', '🌈', '⭐', '🐳', '🌳', '🍞', '⛵', '👑', '🏔️', '🔥', '❤️', '🐪'];
 const hoje = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const ontem = () => { const d = new Date(Date.now() - 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
@@ -488,7 +519,7 @@ async function telaInicio() {
         el('div', { style: 'min-width:0' }, el('div', { class: 'tt' }, w.title || `Lição ${w.n}`),
           semanaAtual(w) ? el('div', { class: 'small', style: 'color:#d98a00' }, '📍 Esta semana') : null,
           el('div', { class: 'dots' }, w.days.map((_, i) => el('i', { class: S.lidos[`${item.id}|${w.n}|${i}`] ? 'on' : '' })))),
-        fig ? el('div', { class: 'stk' }, fig) : (lidos ? el('div', { class: 'small', style: 'margin-left:auto' }, `${lidos}/${w.days.length}`) : null));
+        fig ? el('div', { class: 'stk' }, figEl(fig)) : (lidos ? el('div', { class: 'small', style: 'margin-left:auto' }, `${lidos}/${w.days.length}`) : null));
     }))
   );
 }
@@ -609,8 +640,8 @@ function marcaLido(id, n, di, w) {
   if (!jaPagou) { S.pago = S.pago || {}; S.pago[k] = 1; ganha(10, 'por ler!'); }
   confete(14);
   if (w.days.every((_, i) => S.lidos[`${id}|${n}|${i}`]) && !S.figs[`${id}|${n}`]) {
-    S.figs[`${id}|${n}`] = FIGURINHAS[(n - 1) % FIGURINHAS.length]; salva();
-    setTimeout(() => { ganha(30, `semana completa! Figurinha ${S.figs[`${id}|${n}`]}`); confete(50); bip([523, 659, 784, 1046]); }, 900);
+    const nova = proximaFig(); S.figs[`${id}|${n}`] = nova; salva();
+    setTimeout(() => { ganha(30, 'semana completa!'); premioFig(nova); confete(50); bip([523, 659, 784, 1046]); }, 900);
   }
   medalhas(); cabecalho(); telaDia(id, n, di);
 }
@@ -687,7 +718,7 @@ async function telaPerfil() {
   const pct = prox ? Math.round((S.pts - NIVEIS[n][0]) / (prox[0] - NIVEIS[n][0]) * 100) : 100;
   if (!INDEX) await carregaIndex();
   const figsTodas = Object.keys(S.figs).length;
-  const slots = Math.max(8, Math.ceil((figsTodas + 1) / 4) * 4);
+  const slots = Math.max(FIGS.length, figsTodas);
   const lista = Object.entries(S.figs).sort();
   const nome = el('input', { class: 'nm', value: S.nome, maxlength: 20, placeholder: 'Seu nome', 'aria-label': 'Seu nome', oninput: e => { S.nome = e.target.value.trim(); salva(); } });
   app.replaceChildren(
@@ -702,8 +733,8 @@ async function telaPerfil() {
       el('h2', null, 'Medalhas'),
       el('div', { class: 'badges' }, MEDALHAS.map(([id, em, nm]) => el('div', { class: 'badge' + (S.badges[id] ? '' : ' off') }, el('em', null, em), nm))),
       el('h2', null, 'Álbum de figurinhas'),
-      el('p', { class: 'small', style: 'margin:0 0 8px' }, 'Complete os 7 dias de uma lição para ganhar uma figurinha.'),
-      el('div', { class: 'album' }, Array.from({ length: slots }, (_, i) => lista[i] ? el('div', { class: 'sticker got', title: lista[i][0] }, lista[i][1]) : el('div', { class: 'sticker off' }, '?'))),
+      el('p', { class: 'small', style: 'margin:0 0 8px' }, `Complete os 7 dias de uma lição para ganhar uma figurinha. Você tem ${figsTodas} de ${FIGS.length}!`),
+      el('div', { class: 'album' }, Array.from({ length: slots }, (_, i) => lista[i] ? el('div', { class: 'sticker got', title: (figInfo(lista[i][1]) || [])[1] || '' }, figEl(lista[i][1])) : el('div', { class: 'sticker off' }, '?'))),
       el('h2', null, 'Meu mascote'),
       el('div', { class: 'mascots' }, MASCOTES.map(m => el('button', { class: m === S.mascote ? 'on' : '', 'aria-label': 'Escolher ' + m, onclick: () => { S.mascote = m; salva(); cabecalho(); telaPerfil(); } }, m))),
       nome,

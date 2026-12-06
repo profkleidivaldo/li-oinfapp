@@ -4,13 +4,17 @@
    - Dados (data/): rede primeiro (pega lições novas); sem internet usa a cópia guardada.
    - Imagens: guardadas na primeira vez que aparecem.
    - Fontes do Google: guardadas (stale-while-revalidate). */
-const SHELL = "kids-shell-v7";   // suba este número sempre que mudar o visual
+const SHELL = "kids-shell-v8";   // suba este número sempre que mudar o visual
 const IMGC = "kids-img-v1";
 const FONTC = "kids-font-v1";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./config.js", "./icon.svg",
   "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./icon-maskable-512.png", "./data/infantil/index.json"];
 
+// figurinhas do álbum: guardadas já na instalação, para aparecerem também sem internet
+const FIGS = ["noe-1", "davi-1", "moises-1", "ester-1", "daniel-1", "josue-1", "rute-1", "samuel-1", "elias-1", "neemias-1", "pedro-1", "paulo-1", "jonas-1", "abraao-1", "maria-1", "jesus-1", "noe-2", "davi-2", "moises-2", "ester-2", "pedro-2", "paulo-2", "maria-2", "davi-3", "moises-3", "ester-3", "josue-2", "rute-2", "samuel-2", "elias-2", "neemias-2", "pedro-3", "paulo-3", "maria-3"].map(i => "./img/figurinhas/" + i + ".webp");
+
 self.addEventListener("install", e => {
+  e.waitUntil(caches.open(IMGC).then(c => Promise.all(FIGS.map(a => c.match(a).then(hit => hit || fetch(a).then(r => { if (r.ok) return c.put(a, r); })).catch(() => {})))));
   // cache:"reload" ignora o cache HTTP do navegador/GitHub Pages e baixa a versão mais nova de verdade
   e.waitUntil(caches.open(SHELL).then(c => Promise.all(ASSETS.map(a =>
     fetch(new Request(a, { cache: "reload" })).then(r => { if (r.ok) return c.put(a, r); }).catch(() => {})
