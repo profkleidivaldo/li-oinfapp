@@ -187,6 +187,45 @@ input.nm{width:100%;min-height:52px;font:inherit;font-weight:800;border:3px soli
 .empty{padding:40px 24px;text-align:center;color:var(--soft)}
 .empty .big{font-size:4rem}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* ---------- modo editor ---------- */
+[hidden]{display:none!important}
+.lapis{position:fixed;right:12px;bottom:calc(14px + var(--safe-b));z-index:45;width:42px;height:42px;border-radius:50%;border:2px solid var(--line);background:#fff;font-size:1.1rem;line-height:1;padding:0;opacity:.55;box-shadow:0 2px 8px #0002;display:grid;place-items:center}
+.lapis:hover,.lapis:focus-visible{opacity:1}
+.lapis.on{opacity:1;background:var(--blue);border-color:var(--blue);color:#fff}
+#login{position:fixed;inset:0;z-index:90;background:#0009;display:grid;place-items:center;padding:16px}
+#login form{background:#fffdf8;border-radius:24px;padding:20px;width:min(340px,100%);display:grid;gap:12px;box-shadow:0 10px 40px #0006}
+#login h2{font-size:1.7rem;color:var(--blue)}
+#login input{font:inherit;font-weight:800;font-size:1.3rem;letter-spacing:.3em;text-align:center;min-height:54px;border:3px solid var(--line);border-radius:16px;padding:4px 10px;width:100%}
+#login .err{color:#c0392b;font-weight:800;font-size:.9rem;min-height:1.2em;margin:0}
+#login .bt{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.edbanner{margin:10px 16px 0;padding:10px 14px;border-radius:18px;background:#fff3c4;color:#6b4a00;font-weight:800;font-size:.85rem;line-height:1.35}
+.edwrap{padding:8px 16px calc(120px + var(--safe-b))}
+.edwrap h2{font-size:1.6rem;color:var(--blue);margin:16px 0 6px}
+.edf{margin:0 0 14px}
+.edl{display:block;font-weight:900;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin-bottom:4px}
+.edta,.edin{display:block;width:100%;font:inherit;font-size:1rem;line-height:1.45;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff;color:var(--ink);resize:none;overflow:hidden}
+.edta:focus,.edin:focus{outline:3px solid #2E7BD655;border-color:var(--blue)}
+.edin{min-height:48px;overflow:visible}
+.eden{margin-top:4px;font-size:.8rem;color:var(--soft)}
+.eden summary{cursor:pointer;font-weight:800;min-height:32px;display:flex;align-items:center}
+.eden p{margin:2px 0 4px;padding:8px 10px;background:#f4efe6;border-radius:10px;white-space:pre-wrap}
+.edrev{margin-top:4px;border:0;background:none;color:var(--blue);font-weight:800;font-size:.8rem;padding:6px 0;min-height:32px}
+.edimg{display:block;width:100%;max-height:150px;object-fit:cover;border-radius:14px;margin:0 0 12px;background:#f4efe6}
+.edslide{border:2px dashed var(--line);border-radius:18px;padding:10px;margin:0 0 14px}
+.edslide>b{display:block;font-family:"Caveat Brush";font-weight:400;font-size:1.3rem;color:var(--blue);margin-bottom:6px}
+.edv{border:2px solid var(--line);border-radius:16px;padding:10px;margin:0 0 10px;background:#fff;display:grid;gap:8px}
+.edv .small{word-break:break-all}
+.edadd{display:grid;gap:8px;margin-top:6px}
+.edbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:2px solid var(--line);padding:10px 66px calc(10px + var(--safe-b)) 14px;display:flex;gap:10px;justify-content:center}
+.edbar .btn{flex:1;max-width:260px;min-height:50px}
+.videos{padding:4px 18px 0;display:grid;gap:14px}
+.videos h3{font-size:1.7rem;color:var(--dia)}
+.vid{border-radius:20px;overflow:hidden;background:#000;box-shadow:0 4px 0 var(--line)}
+.vid .r{position:relative;padding-top:56.25%}
+.vid iframe,.vid video{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#000}
+.vid.v2 video{position:static;height:auto;max-height:70vh}
+.vid .cap{background:#fff;padding:8px 14px;font-weight:800;font-size:.95rem}
+.vid a.lk{display:block;background:#fff;padding:14px;font-weight:800;color:var(--blue);word-break:break-all}
 </style>
 </head>
 <body>
@@ -258,6 +297,7 @@ try {
   for (const k in salvo) if (salvo[k] != null && salvo[k] !== 'null' && salvo[k] !== 'undefined') S[k] = salvo[k];
   if (!Number.isFinite(+S.pts)) S.pts = 0;
 } catch (e) { S = padrao(); }
+S.lang = 'pt';   // o botão "Ver em inglês" foi retirado
 function salva() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 function aplicaFonte() { document.documentElement.style.setProperty('--fs', S.fs + 'px'); }
 aplicaFonte();
@@ -434,7 +474,7 @@ async function doc(id) {
   try { DOCS[id] = await (await fetch(it.file, { cache: 'no-cache' })).json(); } catch (e) { return null; }
   return DOCS[id];
 }
-const tx = b => S.lang === 'en' ? (b.e || b.x || '') : (b.x || b.e || '');
+const tx = b => b.x || b.e || '';
 const dataBR = s => { const m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s || ''); if (m) return new Date(Date.UTC(+m[3], +m[2] - 1, +m[1])); const i = /(\d{4})-(\d{2})-(\d{2})/.exec(s || ''); return i ? new Date(Date.UTC(+i[1], +i[2] - 1, +i[3])) : null; };
 const ehDiaSemana = t => /^(domingo|segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|sunday|monday|tuesday|wednesday|thursday|friday|sabbath|saturday)/i.test((t || '').trim());
 function semanaAtual(w) { const a = dataBR(w.start), b = dataBR(w.end); if (!a || !b) return false; const h = new Date(); const t = Date.UTC(h.getFullYear(), h.getMonth(), h.getDate()); return t >= a.getTime() && t <= b.getTime(); }
@@ -536,17 +576,210 @@ function fala(textos, btn) {
 }
 function zoom(src) { const p = el('div', { class: 'pop', onclick: () => p.remove() }, el('img', { src, alt: '' })); document.body.append(p); }
 
+
+/* ================= edições compartilhadas + modo editor =================
+   As correções de texto e os vídeos ficam num pequeno servidor (Google Apps Script, ver backend/Code.gs).
+   Todo mundo lê essas edições e elas valem por cima dos arquivos em data/ (que o robô reescreve). */
+const EDIT_URL = (window.KIDS_CONFIG && window.KIDS_CONFIG.EDITOR_URL) || '';
+const SENHA_LOCAL = '105wkze';   // só usada quando o servidor ainda não foi configurado (modo de teste neste aparelho)
+const EKEY = 'kids:edicoes', RKEY = 'kids:rascunho:';
+let EDITS = {}; try { EDITS = JSON.parse(localStorage.getItem(EKEY) || '{}') || {}; } catch (e) {}
+const EDIT = { on: false, senha: '' };
+try { const s = sessionStorage.getItem('kids:ed'); if (s) { EDIT.on = true; EDIT.senha = s; } } catch (e) {}
+const hashTxt = t => { let h = 5381; t = String(t || ''); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const guardaEdits = () => { try { localStorage.setItem(EKEY, JSON.stringify(EDITS)); } catch (e) {} };
+let EDITS_P = null, EDITS_T = 0;
+function carregaEdicoes(forca) {
+  if (!EDIT_URL) return Promise.resolve(EDITS);
+  if (EDITS_P && !forca && Date.now() - EDITS_T < 60000) return EDITS_P;
+  EDITS_T = Date.now();
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 8000);
+  EDITS_P = fetch(EDIT_URL + (EDIT_URL.includes('?') ? '&' : '?') + 't=' + Date.now(), { signal: ac.signal })
+    .then(r => r.json()).then(j => { if (j && j.edits) { EDITS = j.edits; guardaEdits(); } return EDITS; })
+    .catch(() => EDITS).finally(() => clearTimeout(t));
+  return EDITS_P;
+}
+/* devolve o bloco com a edição aplicada (a edição só vale se o texto original em inglês não mudou) */
+function aplica(b, o, i) {
+  const c = Object.assign({ _i: i }, b);
+  if (o && o.h === hashTxt(b.e) && typeof o.x === 'string') { c.x = o.x; if (!o.x.trim()) c._hide = true; }
+  return c;
+}
+const textoBase = b => b.x || b.e || '';
+const textoEfetivo = (b, o) => (o && o.h === hashTxt(b.e) && typeof o.x === 'string') ? o.x : textoBase(b);
+
+/* ---- vídeos ---- */
+function infoVideo(u) {
+  u = String(u || '').trim(); let m;
+  if (!/^https?:\/\//i.test(u)) return null;
+  if ((m = u.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^#]*&)?v=|embed\/|shorts\/|live\/|v\/))([\w-]{11})/i))) return { k: 'iframe', src: `https://www.youtube-nocookie.com/embed/${m[1]}?rel=0&playsinline=1` };
+  if ((m = u.match(/vimeo\.com\/(?:video\/)?(\d+)(?:\/([0-9a-f]+))?/i))) return { k: 'iframe', src: `https://player.vimeo.com/video/${m[1]}` + (m[2] ? `?h=${m[2]}` : '') };
+  if ((m = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/i) || u.match(/drive\.google\.com\/open\?id=([\w-]+)/i))) return { k: 'iframe', src: `https://drive.google.com/file/d/${m[1]}/preview` };
+  if (/\.(mp4|webm|ogv|m4v|mov)([?#]|$)/i.test(u)) return { k: 'video', src: u };
+  return { k: 'link', src: u };
+}
+function videoEl(v) {
+  const i = infoVideo(v.u); if (!i) return null;
+  const cap = v.t ? el('div', { class: 'cap' }, v.t) : null;
+  if (i.k === 'iframe') return el('div', { class: 'vid' }, el('div', { class: 'r' }, el('iframe', { src: i.src, title: v.t || 'Vídeo', loading: 'lazy', allow: 'accelerometer; autoplay; encrypted-media; picture-in-picture; fullscreen', allowfullscreen: true, referrerpolicy: 'strict-origin-when-cross-origin' })), cap);
+  if (i.k === 'video') return el('div', { class: 'vid v2' }, el('video', { src: i.src, controls: true, playsinline: true, preload: 'metadata' }), cap);
+  return el('div', { class: 'vid' }, el('a', { class: 'lk', href: i.src, target: '_blank', rel: 'noopener' }, '▶ ' + (v.t || 'Abrir vídeo')));
+}
+const secaoVideos = (ov) => (ov && ov.v && ov.v.length) ? el('div', { class: 'videos' }, el('h3', null, '🎬 Vídeo' + (ov.v.length > 1 ? 's' : '')), ov.v.map(videoEl)) : null;
+
+/* ---- login e lápis ---- */
+async function servidor(corpo) {
+  const r = await fetch(EDIT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(corpo) });
+  return r.json();
+}
+function atualizaLapis() {
+  let b = $('#lapis');
+  if (!b) { b = el('button', { id: 'lapis', class: 'lapis', onclick: cliqueLapis }, '✏️'); document.body.append(b); }
+  b.classList.toggle('on', EDIT.on);
+  b.setAttribute('aria-label', EDIT.on ? 'Sair do modo editor' : 'Modo editor');
+  b.title = EDIT.on ? 'Sair do modo editor' : 'Modo editor';
+}
+function cliqueLapis() {
+  if (EDIT.on) { EDIT.on = false; EDIT.senha = ''; try { sessionStorage.removeItem('kids:ed'); } catch (e) {} atualizaLapis(); aviso('Saiu do modo editor'); rota(); return; }
+  pedeSenha();
+}
+function pedeSenha() {
+  if ($('#login')) return;
+  const inp = el('input', { type: 'password', inputmode: 'numeric', autocomplete: 'off', placeholder: '••••••', 'aria-label': 'Senha' });
+  const err = el('p', { class: 'err', role: 'alert' });
+  const ok = el('button', { class: 'btn', type: 'submit' }, 'Entrar');
+  const fecha = () => { const l = $('#login'); if (l) l.remove(); };
+  const f = el('form', { onsubmit: async e => {
+    e.preventDefault(); const v = inp.value.trim(); if (!v) return;
+    ok.disabled = true; err.textContent = '';
+    try {
+      let certo;
+      if (EDIT_URL) { const r = await servidor({ action: 'auth', senha: v }); certo = !!(r && r.ok); }
+      else certo = hashTxt(v) === SENHA_LOCAL;
+      if (!certo) { err.textContent = 'Senha incorreta.'; ok.disabled = false; inp.select(); return; }
+      EDIT.on = true; EDIT.senha = v; try { sessionStorage.setItem('kids:ed', v); } catch (x) {}
+      fecha(); atualizaLapis(); aviso('Modo editor ligado ✏️'); rota();
+    } catch (x) { err.textContent = 'Sem conexão com o servidor. Tente de novo.'; ok.disabled = false; }
+  } },
+    el('h2', null, '✏️ Modo editor'), el('p', { class: 'small', style: 'margin:0' }, 'Digite a senha para editar as lições.'), inp, err,
+    el('div', { class: 'bt' }, el('button', { class: 'btn alt', type: 'button', onclick: fecha }, 'Cancelar'), ok));
+  document.body.append(el('div', { id: 'login', onclick: e => { if (e.target.id === 'login') fecha(); } }, f));
+  setTimeout(() => inp.focus(), 50);
+}
+
+function abasDia(id, n, di, w, cor) {
+  return el('div', { class: 'tabs', style: `--c:${cor}` }, w.days.map((x, i) => { const dd = dataBR(x.d); return el('button', { class: 'tab' + (i === di ? ' on' : '') + (S.lidos[`${id}|${n}|${i}`] ? ' ok' : ''), style: `--c:${CORES[i % CORES.length]}`, onclick: () => { location.replace(`#w/${id}/${n}/${i}`); }, 'aria-label': x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : `Dia ${i + 1}` }, x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : dd ? CURTO[dd.getUTCDay()] : 'Dia ' + (i + 1)); }));
+}
+/* ---- tela do editor (uma lição/dia) ---- */
+const crescer = t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; };
+function campoTxt(rotulo, valor, base, en, aoMudar) {
+  const ta = el('textarea', { class: 'edta', rows: 1, placeholder: '(vazio = remove este trecho)', 'aria-label': rotulo });
+  ta.value = valor;
+  const volta = el('button', { class: 'edrev', type: 'button', hidden: valor === base, onclick: () => { ta.value = base; crescer(ta); aoMudar(base); volta.hidden = true; } }, '↺ Voltar ao texto original');
+  ta.addEventListener('input', () => { crescer(ta); aoMudar(ta.value); volta.hidden = ta.value === base; });
+  setTimeout(() => crescer(ta), 0);
+  return el('div', { class: 'edf' }, el('label', { class: 'edl' }, rotulo), ta,
+    en ? el('details', { class: 'eden' }, el('summary', null, 'Ver original em inglês'), el('p', null, en)) : null, volta);
+}
+const ROT_BLOCO = { p: 'Parágrafo', h: 'Subtítulo', li: 'Item da lista' };
+function telaEditor(id, n, di, w, dia, chave, cor, ov) {
+  const app = $('#app');
+  const hIdx = ehDiaSemana(dia.t) ? dia.b.findIndex(b => b.k === 'h') : -1;
+  const ini = { t: ov.t || dia.t || '', m: ov.m != null ? ov.m : (dia.missao || ''), b: {}, s: {}, v: (ov.v || []).map(x => ({ u: x.u, t: x.t || '' })) };
+  dia.b.forEach((b, i) => { if (b.k !== 'img') ini.b[i] = textoEfetivo(b, ov.b && ov.b[i]); });
+  (dia.slides || []).forEach((s, i) => s.b.forEach((b, j) => { ini.s[i + '.' + j] = textoEfetivo(b, ov.s && ov.s[i + '.' + j]); }));
+  let d = ini;
+  try { const r = JSON.parse(localStorage.getItem(RKEY + chave) || 'null'); if (r) { d = Object.assign({}, ini, r); setTimeout(() => aviso('Rascunho não salvo recuperado'), 400); } } catch (e) {}
+  const rasc = () => { try { localStorage.setItem(RKEY + chave, JSON.stringify(d)); } catch (e) {} };
+
+  const partes = [];
+  // título
+  if (!dia.slides) {
+    if (hIdx >= 0) partes.push(campoTxt('Título do dia', d.b[hIdx], textoBase(dia.b[hIdx]), dia.b[hIdx].e, v => { d.b[hIdx] = v; rasc(); }));
+    else partes.push(campoTxt('Título do dia', d.t, dia.t || '', dia.t_en, v => { d.t = v; rasc(); }));
+  }
+  partes.push(el('h2', null, dia.slides ? 'Slides' : 'Texto'));
+  dia.b.forEach((b, i) => {
+    if (b.k === 'img') { partes.push(el('img', { class: 'edimg', src: b.src, alt: '', loading: 'lazy' })); return; }
+    if (i === hIdx) return;
+    partes.push(campoTxt(ROT_BLOCO[b.k] || 'Texto', d.b[i], textoBase(b), b.e, v => { d.b[i] = v; rasc(); }));
+  });
+  (dia.slides || []).forEach((sl, i) => partes.push(el('div', { class: 'edslide' }, el('b', null, `Slide ${i + 1}`),
+    sl.img ? el('img', { class: 'edimg', src: sl.img, alt: '', loading: 'lazy' }) : null,
+    sl.b.map((b, j) => campoTxt('Texto', d.s[i + '.' + j], textoBase(b), b.e, v => { d.s[i + '.' + j] = v; rasc(); })))));
+  if (dia.missao) { partes.push(el('h2', null, '🎯 Missão do dia')); partes.push(campoTxt('Missão', d.m, dia.missao, '', v => { d.m = v; rasc(); })); }
+
+  // vídeos
+  const lista = el('div');
+  function pintaV() {
+    lista.replaceChildren(d.v.map((v, i) => el('div', { class: 'edv' }, videoEl(v) || el('p', { class: 'small' }, v.u),
+      el('button', { class: 'tool danger', type: 'button', onclick: () => { d.v.splice(i, 1); rasc(); pintaV(); } }, '🗑 Remover este vídeo'))));
+  }
+  pintaV();
+  const vu = el('input', { class: 'edin', type: 'url', placeholder: 'Endereço do vídeo (YouTube, Vimeo, Google Drive ou .mp4)', 'aria-label': 'Endereço do vídeo', inputmode: 'url' });
+  const vt = el('input', { class: 'edin', type: 'text', placeholder: 'Título do vídeo (opcional)', 'aria-label': 'Título do vídeo', maxlength: 80 });
+  partes.push(el('h2', null, '🎬 Vídeos desta lição'), lista,
+    el('div', { class: 'edadd' }, vu, vt, el('button', { class: 'btn alt', type: 'button', onclick: () => {
+      const u = vu.value.trim();
+      if (!infoVideo(u)) { aviso('Cole o endereço completo do vídeo (começa com https://)'); vu.focus(); return; }
+      d.v.push({ u, t: vt.value.trim() }); vu.value = ''; vt.value = ''; rasc(); pintaV();
+    } }, '➕ Adicionar vídeo')),
+    el('p', { class: 'small' }, 'No YouTube: abra o vídeo, toque em Compartilhar e copie o link. Para vídeo seu, envie ao Google Drive, deixe “Qualquer pessoa com o link” e cole o link aqui.'));
+
+  async function salvar(btn) {
+    const data = {};
+    const bo = {}; dia.b.forEach((b, i) => { if (b.k === 'img') return; const t = d.b[i]; if (t !== textoBase(b)) bo[i] = { h: hashTxt(b.e), x: t }; });
+    const so = {}; (dia.slides || []).forEach((sl, i) => sl.b.forEach((b, j) => { const t = d.s[i + '.' + j]; if (t !== textoBase(b)) so[i + '.' + j] = { h: hashTxt(b.e), x: t }; }));
+    if (Object.keys(bo).length) data.b = bo;
+    if (Object.keys(so).length) data.s = so;
+    if (hIdx < 0 && !dia.slides && d.t.trim() && d.t !== dia.t) data.t = d.t;
+    if (dia.missao && d.m !== dia.missao) data.m = d.m;
+    if (d.v.length) data.v = d.v.map(v => ({ u: v.u, t: v.t }));
+    const vazio = !Object.keys(data).length;
+    if (!vazio) data.ts = Date.now();
+    btn.disabled = true; btn.textContent = 'Salvando…';
+    try {
+      if (EDIT_URL) {
+        const r = await servidor({ action: 'save', senha: EDIT.senha, key: chave, data: vazio ? null : data });
+        if (!r || !r.ok) {
+          if (r && r.erro === 'senha') { EDIT.on = false; try { sessionStorage.removeItem('kids:ed'); } catch (e) {} atualizaLapis(); aviso('Senha recusada. Entre de novo no modo editor.'); rota(); return; }
+          throw new Error((r && r.erro) || 'erro');
+        }
+        if (r.edits) EDITS = r.edits; else if (vazio) delete EDITS[chave]; else EDITS[chave] = data;
+      } else { if (vazio) delete EDITS[chave]; else EDITS[chave] = data; }
+      guardaEdits(); try { localStorage.removeItem(RKEY + chave); } catch (e) {}
+      aviso(EDIT_URL ? 'Salvo para todos! ✅' : 'Salvo só neste aparelho ✅'); telaDia(id, n, di);
+    } catch (e) { btn.disabled = false; btn.textContent = '💾 Salvar para todos'; aviso('Não consegui salvar. Verifique a internet e tente de novo.'); }
+  }
+  const bSalvar = el('button', { class: 'btn', type: 'button', onclick: () => salvar(bSalvar) }, '💾 Salvar para todos');
+  const bDescarta = el('button', { class: 'btn alt', type: 'button', onclick: () => { if (confirm('Descartar as alterações não salvas desta página?')) { try { localStorage.removeItem(RKEY + chave); } catch (e) {} telaDia(id, n, di); } } }, 'Descartar');
+
+  app.replaceChildren(
+    el('div', { class: 'weekhead' }, el('h2', null, `Lição ${w.n}${w.title ? ' · ' + w.title : ''}`)),
+    abasDia(id, n, di, w, cor),
+    el('div', { class: 'edbanner' }, EDIT_URL ? '✏️ Modo editor. Edite os textos, adicione vídeos e toque em “Salvar para todos”: todo mundo verá a mudança.'
+      : '✏️ Modo editor (teste). O servidor ainda não foi configurado, então o que você salvar aparece só neste aparelho. Veja o README.'),
+    el('div', { class: 'edwrap' }, partes),
+    el('div', { class: 'edbar' }, bDescarta, bSalvar));
+  window.scrollTo(0, 0);
+}
+
 async function telaDia(id, n, di) {
   parar();
   const app = $('#app');
-  const d = await doc(id);
+  const [d] = await Promise.all([doc(id), Promise.race([carregaEdicoes(), new Promise(r => setTimeout(r, 3500))])]);
   const w = d && d.weeks.find(x => x.n === n);
   if (!w) { app.replaceChildren(el('div', { class: 'empty' }, el('div', { class: 'big' }, '🤔'), 'Não achei essa lição.')); return; }
   di = Math.max(0, Math.min(w.days.length - 1, di || 0));
   const dia = w.days[di]; const cor = CORES[di % CORES.length]; const chave = `${id}|${n}|${di}`;
-  const rotulo = dia.sub && dia.tipo ? (S.lang === 'en' ? (dia.sub_en || dia.sub) : dia.sub).toUpperCase() : rotuloDia(dia, di);
-  let bl = dia.b.slice(); let titulo = S.lang === 'en' ? (dia.t_en || dia.t) : dia.t;
-  const eh = ehDiaSemana(titulo);
+  const ov = EDITS[chave] || {};
+  if (EDIT.on) { telaEditor(id, n, di, w, dia, chave, cor, ov); return; }
+  // se o servidor demorou, atualiza a página quando as edições chegarem
+  { const antes = JSON.stringify(ov), hAtual = location.hash; EDITS_P && EDITS_P.then(() => { if (!EDIT.on && location.hash === hAtual && JSON.stringify(EDITS[chave] || {}) !== antes) telaDia(id, n, di); }); }
+  const rotulo = dia.sub && dia.tipo ? dia.sub.toUpperCase() : rotuloDia(dia, di);
+  let bl = dia.b.map((b, i) => aplica(b, ov.b && ov.b[i], i)).filter(b => !b._hide);
+  let titulo = ov.t || dia.t;
+  const eh = ehDiaSemana(dia.t);
   if (eh) { const i = bl.findIndex(b => b.k === 'h'); if (i >= 0) { titulo = tx(bl[i]); bl.splice(i, 1); } }
   const ih = bl.findIndex(b => b.k === 'img');
   const hero = ih >= 0 ? bl.splice(ih, 1)[0] : null;
@@ -575,19 +808,19 @@ async function telaDia(id, n, di) {
   const qdone = S.quiz[chave];
   const ultimo = di === w.days.length - 1;
   app.replaceChildren(
-    el('div', { class: 'weekhead' }, el('h2', null, `Lição ${w.n}${w.title ? ' · ' + (S.lang === 'en' ? (w.title_en || w.title) : w.title) : ''}`)),
-    el('div', { class: 'tabs', style: `--c:${cor}` }, w.days.map((x, i) => { const dd = dataBR(x.d); return el('button', { class: 'tab' + (i === di ? ' on' : '') + (S.lidos[`${id}|${n}|${i}`] ? ' ok' : ''), style: `--c:${CORES[i % CORES.length]}`, onclick: () => { location.replace(`#w/${id}/${n}/${i}`); }, 'aria-label': x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : `Dia ${i + 1}` }, x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : dd ? CURTO[dd.getUTCDay()] : 'Dia ' + (i + 1)); })),
+    el('div', { class: 'weekhead' }, el('h2', null, `Lição ${w.n}${w.title ? ' · ' + w.title : ''}`)),
+    abasDia(id, n, di, w, cor),
     el('article', { style: `--dia:${cor}` },
       hero ? el('figure', { class: 'hero' }, el('img', { src: hero.src, alt: '', onclick: () => zoom(hero.src) })) : null,
       el('div', { class: 'dayhead' + (hero ? '' : ' nohero') }, el('div', { class: 'lab' }, marca, el('span', { class: 'wd' }, rotulo)), dia.slides ? null : el('h1', null, titulo)),
       dia.slides ? visorSlides(dia, cor, chave, id, n, di, w) : null,
       el('div', { class: 'body' }, final),
-      dia.missao ? el('div', { class: 'callout' }, el('b', null, '🎯 Missão do dia'), dia.missao,
+      secaoVideos(ov),
+      (ov.m != null ? ov.m : dia.missao) ? el('div', { class: 'callout' }, el('b', null, '🎯 Missão do dia'), ov.m != null ? ov.m : dia.missao,
         el('button', { class: 'go' + (missaoFeita ? ' on' : ''), onclick: () => feitaMissao(id, n, di, w) }, el('i', null, missaoFeita ? '✓' : ''), missaoFeita ? 'Missão cumprida! 🎉' : 'Eu fiz! (+15 ⭐)')) : null,
       el('div', { class: 'tools' },
         el('button', { class: 'tool', onclick: () => { S.fs = Math.max(16, S.fs - 2); salva(); aplicaFonte(); } }, 'A−'),
-        el('button', { class: 'tool', onclick: () => { S.fs = Math.min(34, S.fs + 2); salva(); aplicaFonte(); } }, 'A+'),
-        el('button', { class: 'tool' + (S.lang === 'en' ? ' on' : ''), onclick: () => { S.lang = S.lang === 'en' ? 'pt' : 'en'; salva(); telaDia(id, n, di); } }, S.lang === 'en' ? 'Ver em português' : 'Ver em inglês')),
+        el('button', { class: 'tool', onclick: () => { S.fs = Math.min(34, S.fs + 2); salva(); aplicaFonte(); } }, 'A+')),
       el('div', { class: 'actions', style: `--c:${cor}` },
         dia.slides ? null : btnOuvir,
         dia.quiz && dia.quiz.length ? el('button', { class: 'btn', onclick: () => { location.hash = `#q/${id}/${n}/${di}`; } }, qdone ? `🎯 Quiz ${'⭐'.repeat(qdone.s)}` : '🎯 Quiz do dia') : null,
@@ -610,7 +843,8 @@ function visorSlides(dia, cor, chave, id, n, di, w) {
   const lido = !!S.lidos[chave];
   function vai(d) { const j = Math.max(0, Math.min(total - 1, SLIDE.i + d)); if (j === SLIDE.i) return; parar(); SLIDE.i = j; pinta(); }
   function pinta() {
-    const i = SLIDE.i, s = sl[i]; const ps = s.b.map(tx);
+    const i = SLIDE.i, s = sl[i]; const ov = (EDITS[chave] || {}).s || {};
+    const sb = s.b.map((b, j) => aplica(b, ov[i + '.' + j], j)).filter(b => !b._hide); const ps = sb.map(tx);
     const capa = i === 0 && ps.join(' ').length <= 80;
     const fig = el('figure', { class: 'slfig' },
       s.img ? el('img', { src: s.img, alt: '', onclick: () => zoom(s.img) }) : null,
@@ -621,7 +855,7 @@ function visorSlides(dia, cor, chave, id, n, di, w) {
     const ouvir = el('button', { class: 'btn alt', onclick: () => fala([semGestos(ps.join(' '))], ouvir) }, '🔊 Ouvir');
     const ultimo = i === total - 1;
     box.replaceChildren(fig,
-      capa ? null : el('div', { class: 'sltxt', style: s.c ? `--sc:${s.c}` : '' }, s.b.map(b => txtG(tx(b)))),
+      capa ? null : el('div', { class: 'sltxt', style: s.c ? `--sc:${s.c}` : '' }, sb.map(b => txtG(tx(b)))),
       el('div', { class: 'slnav' },
         el('button', { class: 'btn', 'aria-label': 'Slide anterior', disabled: i === 0, onclick: () => vai(-1) }, '◀'),
         el('div', null, el('div', { class: 'slmid' }, `${i + 1} / ${total}`), el('div', { class: 'sldots' }, sl.map((_, k) => el('i', { class: k === i ? 'on' : '' })))),
@@ -771,6 +1005,7 @@ async function rota() {
   window.scrollTo(0, 0);
 }
 addEventListener('hashchange', rota);
+atualizaLapis();
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
 if ('serviceWorker' in navigator) {
   // quando um service worker novo assume, recarrega uma vez para mostrar o visual novo
