@@ -479,7 +479,9 @@ def main():
     for q in trimestres(arg):
         for lv in niveis:
             rid = f'{q}-{lv}'
-            if not http(f'{API}/{rid}/01/index.json', tries=1) and not os.path.exists(f'{OUT}/{rid}.json'):
+            # o trimestre "existe" se QUALQUER semana existir (Iniciantes às vezes começa a partir da semana 5)
+            existe = any(http(f'{API}/{rid}/{k:02d}/index.json', tries=1) for k in range(1, 14))
+            if not existe and not os.path.exists(f'{OUT}/{rid}.json'):
                 print(f'{rid}: não encontrado (ignorado)'); continue
             antigo = {}
             if os.path.exists(f'{OUT}/{rid}.json'):   # semanas já prontas ficam se esta execução não conseguir refazê-las
@@ -491,8 +493,7 @@ def main():
             for n in range(1, 15):
                 j = http(f'{API}/{rid}/{n:02d}/index.json')
                 if not j or not j.get('segments'):
-                    if n == 1: break
-                    continue
+                    continue   # semana ainda não publicada: tenta as outras (não para na 1)
                 js[n] = j
             usa_ia = ia.ATIVA and TRAD == 'ia'
             for n in sorted(js, key=lambda k: prioridade(js[k], k)):
