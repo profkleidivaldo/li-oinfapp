@@ -31,6 +31,16 @@
    "file": "data/infantil/2026-04-pr.json"
   },
   {
+   "id": "2027-01-bg",
+   "q": "2027-01",
+   "lv": "bg",
+   "nivel": "Iniciantes",
+   "idade": "1 a 3 anos",
+   "emoji": "🐣",
+   "semanas": 1,
+   "file": "data/infantil/2027-01-bg.json"
+  },
+  {
    "id": "2027-01-kd",
    "q": "2027-01",
    "lv": "kd",
