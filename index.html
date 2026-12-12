@@ -169,6 +169,32 @@ input.nm{width:100%;min-height:52px;font:inherit;font-weight:800;border:3px soli
 .sticker.got{border:3px solid #ffd77a;background:#fff8e1;padding:3px}
 .sticker img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.2))}
 .sticker.off{font-size:1.3rem;color:var(--line);font-weight:900}
+button.sticker{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .15s}
+button.sticker:active{transform:scale(.93)}
+.sticker.off.wig{animation:tremer .4s}
+/* destaque da figurinha ao tocar no álbum */
+.fz{position:fixed;inset:0;z-index:90;background:rgba(20,20,40,0);transition:background .35s;touch-action:none;-webkit-tap-highlight-color:transparent}
+.fz.on{background:rgba(20,20,40,.88)}
+.fz .rays{position:fixed;left:50%;top:var(--cy);width:var(--s);height:var(--s);margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2);transform:scale(1.8);opacity:0;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(255,215,122,.5) 0 8deg,transparent 8deg 24deg);-webkit-mask:radial-gradient(circle,#000 20%,transparent 68%);mask:radial-gradient(circle,#000 20%,transparent 68%);
+  transition:opacity .5s .15s;animation:fzgira 18s linear infinite}
+.fz.on .rays{opacity:1}
+@keyframes fzgira{to{transform:scale(1.8) rotate(360deg)}}
+.fz .box{position:fixed;left:50%;top:var(--cy);width:var(--s);height:var(--s);margin:calc(var(--s) / -2) 0 0 calc(var(--s) / -2);border-radius:30px;background:#fff8e1;border:5px solid #ffd77a;padding:10px;
+  box-shadow:0 0 0 6px rgba(255,215,122,.25),0 18px 50px rgba(0,0,0,.45),0 0 60px rgba(255,215,122,.55);overflow:hidden;will-change:transform}
+.fz .box.flut{animation:fzflut 3.2s ease-in-out infinite}
+@keyframes fzflut{50%{transform:translateY(-9px) rotate(1.2deg)}}
+.fz .box img{width:100%;height:100%;object-fit:contain;display:block;filter:drop-shadow(0 4px 6px rgba(0,0,0,.25));position:relative}
+.fz .box::after{content:"";position:absolute;inset:-30% auto -30% -60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-18deg);animation:fzbrilho 3.2s ease-in-out .7s infinite}
+@keyframes fzbrilho{0%{left:-60%}45%,100%{left:130%}}
+.fz .nm{position:fixed;left:0;right:0;top:calc(var(--cy) + var(--s) / 2 + 22px);text-align:center;color:#fff;opacity:0;transform:translateY(12px);transition:.4s .35s}
+.fz.on .nm{opacity:1;transform:none}
+.fz .nm b{display:block;font-family:"Caveat Brush";font-weight:400;font-size:2.3rem;color:#ffd77a;line-height:1.1}
+.fz .nm small{font-weight:800;opacity:.8}
+.fz .sp{position:fixed;left:50%;top:var(--cy);font-size:1.6rem;pointer-events:none;opacity:0;animation:fzsp 1.1s ease-out forwards}
+@keyframes fzsp{0%{opacity:0;transform:translate(0,0) scale(.3)}25%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(1.1) rotate(90deg)}}
+/* troca de dia por gesto */
+#app{touch-action:pan-y pinch-zoom}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:52px}
 .danger{color:#c0392b}
 /* ---------- extras ---------- */
@@ -274,11 +300,87 @@ function proximaFig() {   // primeira figurinha que a criança ainda não tem; s
   const nova = FIGS.find(f => !tem.has(f[0]));
   return (nova || FIGS[Object.keys(S.figs).length % FIGS.length])[0];
 }
+/* figurinha da semana: ganha quem leu os dias todos OU respondeu todos os quizzes do dia (mesmo sem acertar tudo) */
+function checaFigSemana(id, n, w, atraso = 900) {
+  const k = `${id}|${n}`;
+  if (S.figs[k]) return false;
+  const lidos = w.days.every((_, i) => S.lidos[`${k}|${i}`]);
+  const comQuiz = w.days.map((d, i) => d.quiz && d.quiz.length ? i : -1).filter(i => i >= 0);
+  const quizzes = comQuiz.length > 0 && comQuiz.every(i => S.quiz[`${k}|${i}`]);
+  if (!lidos && !quizzes) return false;
+  const nova = proximaFig(); S.figs[k] = nova; salva();
+  setTimeout(() => { ganha(30, 'semana completa!'); premioFig(nova); confete(50); bip([523, 659, 784, 1046]); }, atraso);
+  return true;
+}
 function premioFig(v) {
   const f = figInfo(v); if (!f) return;
   const p = el('div', { class: 'pop figpop', onclick: () => p.remove() }, el('div', { class: 'figcard' }, el('small', null, '🎉 Nova figurinha!'), figEl(v), el('b', null, f[1]), el('small', null, 'Toque para fechar')));
   document.body.append(p); setTimeout(() => p.remove(), 6000);
 }
+/* ---- álbum: a figurinha "voa" do álbum até o centro da tela, brilha e flutua ---- */
+function destacaFig(origem, v) {
+  const f = figInfo(v); if (!f || document.querySelector('.fz')) return;
+  const reduz = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const r = origem.getBoundingClientRect();
+  const S_ = Math.round(Math.min(innerWidth * .74, innerHeight * .46, 340)), cy = Math.round(innerHeight * .42);
+  const box = el('div', { class: 'box' }, figEl(v));
+  const fz = el('div', { class: 'fz', role: 'dialog', 'aria-label': 'Figurinha ' + f[1], style: `--s:${S_}px;--cy:${cy}px` },
+    el('div', { class: 'rays' }), box,
+    el('div', { class: 'nm' }, el('b', null, f[1]), el('small', null, 'Toque para fechar')));
+  document.body.append(fz);
+  origem.style.visibility = 'hidden';
+  const dx = r.left + r.width / 2 - innerWidth / 2, dy = r.top + r.height / 2 - cy, k = r.width / S_;
+  requestAnimationFrame(() => fz.classList.add('on'));
+  let anim;
+  if (!reduz && box.animate) {
+    anim = box.animate([
+      { transform: `translate(${dx}px,${dy}px) scale(${k}) rotate(-8deg)` },
+      { transform: 'translate(0,0) scale(1.12) rotate(4deg)', offset: .68 },
+      { transform: 'translate(0,0) scale(1) rotate(0deg)' }], { duration: 650, easing: 'cubic-bezier(.3,.9,.3,1)', fill: 'both' });
+    anim.onfinish = () => { anim.cancel(); box.classList.add('flut'); };
+    const em = ['✨', '⭐', '🌟', '✨', '💛', '⭐', '✨', '🌟'];
+    em.forEach((e, i) => { const a = i / em.length * 6.283 + .3, d = S_ * (.62 + Math.random() * .25); fz.append(el('span', { class: 'sp', style: `--cy:${cy}px;top:${cy}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d}px;animation-delay:${.35 + i * .06}s` }, e)); });
+    bip([784, 1046]);
+  } else box.classList.add('flut');
+  let fechando = false;
+  function fecha() {
+    if (fechando) return; fechando = true; document.removeEventListener('keydown', tecla);
+    fz.classList.remove('on'); box.classList.remove('flut');
+    const fim = () => { origem.style.visibility = ''; fz.remove(); };
+    if (reduz || !box.animate) { fim(); return; }
+    const a = box.animate([{ transform: getComputedStyle(box).transform }, { transform: `translate(${dx}px,${dy}px) scale(${k}) rotate(-6deg)` }], { duration: 380, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' });
+    a.onfinish = fim; setTimeout(fim, 600);
+  }
+  const tecla = e => { if (e.key === 'Escape') fecha(); };
+  document.addEventListener('keydown', tecla);
+  fz.addEventListener('click', fecha);
+}
+/* ---- navegação por gesto: arrastar para o lado troca de dia ---- */
+let DIANAV = null, DIR = 0;
+function vaiDia(id, n, j, dir) { DIR = dir; location.replace(`#w/${id}/${n}/${j}`); }
+(function () {
+  let T = null;
+  const IGNORA = '.sl, .tabs, input, textarea, select, video, iframe, button, a, .pop, .fz, #bsheet, [contenteditable]';
+  document.addEventListener('touchstart', e => {
+    T = null;
+    if (!DIANAV || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    if (t.clientX < 24 || t.clientX > innerWidth - 24) return;           // bordas: gesto "voltar" do sistema
+    if (e.target.closest && e.target.closest(IGNORA)) return;
+    T = { x: t.clientX, y: t.clientY, t: Date.now() };
+  }, { passive: true });
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1) T = null; }, { passive: true });
+  document.addEventListener('touchcancel', () => { T = null; }, { passive: true });
+  document.addEventListener('touchend', e => {
+    if (!T || !DIANAV) return;
+    const t = e.changedTouches[0], dx = t.clientX - T.x, dy = t.clientY - T.y, dt = Date.now() - T.t; T = null;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.7 || dt > 800) return;   // só gestos horizontais e decididos
+    if (String(getSelection && getSelection()).length) return;                           // não atrapalha selecionar texto
+    const j = DIANAV.di + (dx < 0 ? 1 : -1);
+    if (j < 0 || j >= DIANAV.total) { const a = $('#app'); if (a.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) a.animate([{ transform: 'none' }, { transform: `translateX(${dx < 0 ? -14 : 14}px)` }, { transform: 'none' }], { duration: 220 }); return; }
+    vaiDia(DIANAV.id, DIANAV.n, j, dx < 0 ? 1 : -1);
+  });
+})();
 const CORES = ['#2F7BC9', '#E0562A', '#2FA86B', '#8A5BC9', '#E39B16', '#D9468F', '#1AA0A8'];
 const DIAS = ['DOMINGO', 'SEGUNDA-FEIRA', 'TERÇA-FEIRA', 'QUARTA-FEIRA', 'QUINTA-FEIRA', 'SEXTA-FEIRA', 'SÁBADO'];
 const CURTO = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -668,7 +770,7 @@ function pedeSenha() {
 }
 
 function abasDia(id, n, di, w, cor) {
-  return el('div', { class: 'tabs', style: `--c:${cor}` }, w.days.map((x, i) => { const dd = dataBR(x.d); return el('button', { class: 'tab' + (i === di ? ' on' : '') + (S.lidos[`${id}|${n}|${i}`] ? ' ok' : ''), style: `--c:${CORES[i % CORES.length]}`, onclick: () => { location.replace(`#w/${id}/${n}/${i}`); }, 'aria-label': x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : `Dia ${i + 1}` }, x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : dd ? CURTO[dd.getUTCDay()] : 'Dia ' + (i + 1)); }));
+  return el('div', { class: 'tabs', style: `--c:${cor}` }, w.days.map((x, i) => { const dd = dataBR(x.d); return el('button', { class: 'tab' + (i === di ? ' on' : '') + (S.lidos[`${id}|${n}|${i}`] ? ' ok' : ''), style: `--c:${CORES[i % CORES.length]}`, onclick: () => { vaiDia(id, n, i, i > di ? 1 : i < di ? -1 : 0); }, 'aria-label': x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : `Dia ${i + 1}` }, x.tipo ? (TAB_TIPO[x.tipo] || `Parte ${i + 1}`) : dd ? CURTO[dd.getUTCDay()] : 'Dia ' + (i + 1)); }));
 }
 /* ---- tela do editor (uma lição/dia) ---- */
 const crescer = t => { t.style.height = 'auto'; t.style.height = (t.scrollHeight + 2) + 'px'; };
@@ -774,6 +876,7 @@ async function telaDia(id, n, di) {
   const dia = w.days[di]; const cor = CORES[di % CORES.length]; const chave = `${id}|${n}|${di}`;
   const ov = EDITS[chave] || {};
   if (EDIT.on) { telaEditor(id, n, di, w, dia, chave, cor, ov); return; }
+  DIANAV = { id, n, di, total: w.days.length };
   // se o servidor demorou, atualiza a página quando as edições chegarem
   { const antes = JSON.stringify(ov), hAtual = location.hash; EDITS_P && EDITS_P.then(() => { if (!EDIT.on && location.hash === hAtual && JSON.stringify(EDITS[chave] || {}) !== antes) telaDia(id, n, di); }); }
   const rotulo = dia.sub && dia.tipo ? dia.sub.toUpperCase() : rotuloDia(dia, di);
@@ -824,12 +927,14 @@ async function telaDia(id, n, di) {
       el('div', { class: 'actions', style: `--c:${cor}` },
         dia.slides ? null : btnOuvir,
         dia.quiz && dia.quiz.length ? el('button', { class: 'btn', onclick: () => { location.hash = `#q/${id}/${n}/${di}`; } }, qdone ? `🎯 Quiz ${'⭐'.repeat(qdone.s)}` : '🎯 Quiz do dia') : null,
-        di > 0 ? el('button', { class: 'btn alt', onclick: () => location.replace(`#w/${id}/${n}/${di - 1}`) }, dia.tipo ? '◀ Parte anterior' : '◀ Dia anterior') : null,
-        !ultimo ? el('button', { class: 'btn', onclick: () => location.replace(`#w/${id}/${n}/${di + 1}`) }, dia.tipo ? 'Próxima parte ▶' : 'Próximo dia ▶') : (w.desafio && w.desafio.length ? el('button', { class: 'btn full', style: '--c:#E0562A', onclick: () => { location.hash = `#c/${id}/${n}`; } }, S.desafio[`${id}|${n}`] ? `🏆 Desafio da semana · ${S.desafio[`${id}|${n}`].pct}%` : '🏆 Desafio da semana') : null)
+        di > 0 ? el('button', { class: 'btn alt', onclick: () => vaiDia(id, n, di - 1, -1) }, dia.tipo ? '◀ Parte anterior' : '◀ Dia anterior') : null,
+        !ultimo ? el('button', { class: 'btn', onclick: () => vaiDia(id, n, di + 1, 1) }, dia.tipo ? 'Próxima parte ▶' : 'Próximo dia ▶') : (w.desafio && w.desafio.length ? el('button', { class: 'btn full', style: '--c:#E0562A', onclick: () => { location.hash = `#c/${id}/${n}`; } }, S.desafio[`${id}|${n}`] ? `🏆 Desafio da semana · ${S.desafio[`${id}|${n}`].pct}%` : '🏆 Desafio da semana') : null)
       )
     )
   );
   window.scrollTo(0, 0);
+  if (DIR && app.animate && !matchMedia('(prefers-reduced-motion:reduce)').matches) app.animate([{ transform: `translateX(${DIR * 44}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'ease-out' });
+  DIR = 0;
 }
 /* ---- Iniciantes: história em slides (imagem + texto), com setas, deslizar e leitura em voz alta ---- */
 let SLIDE = { k: '', i: 0 };
@@ -873,10 +978,7 @@ function marcaLido(id, n, di, w) {
   const jaPagou = S.pago && S.pago[k];
   if (!jaPagou) { S.pago = S.pago || {}; S.pago[k] = 1; ganha(10, 'por ler!'); }
   confete(14);
-  if (w.days.every((_, i) => S.lidos[`${id}|${n}|${i}`]) && !S.figs[`${id}|${n}`]) {
-    const nova = proximaFig(); S.figs[`${id}|${n}`] = nova; salva();
-    setTimeout(() => { ganha(30, 'semana completa!'); premioFig(nova); confete(50); bip([523, 659, 784, 1046]); }, 900);
-  }
+  checaFigSemana(id, n, w);
   medalhas(); cabecalho(); telaDia(id, n, di);
 }
 function feitaMissao(id, n, di, w) {
@@ -931,6 +1033,7 @@ async function telaQuiz(id, n, di) {
     if (!ant) { S.quiz[k] = { s: r.est, d: hoje() }; ganha(r.pontos + (r.est === 3 ? 10 : 0), r.est === 3 ? 'nota 10!' : 'no quiz!'); }
     else if (r.est > ant.s) { ant.s = r.est; salva(); medalhas(); }
     S.quiz[k].s = Math.max(S.quiz[k].s, r.est); salva(); cabecalho();
+    checaFigSemana(id, n, w, 1600);   // terminou todos os quizzes da semana? ganha a figurinha, mesmo sem acertar tudo
   }, () => irPara(`#w/${id}/${n}/${di}`));
 }
 async function telaDesafio(id, n) {
@@ -967,8 +1070,8 @@ async function telaPerfil() {
       el('h2', null, 'Medalhas'),
       el('div', { class: 'badges' }, MEDALHAS.map(([id, em, nm]) => el('div', { class: 'badge' + (S.badges[id] ? '' : ' off') }, el('em', null, em), nm))),
       el('h2', null, 'Álbum de figurinhas'),
-      el('p', { class: 'small', style: 'margin:0 0 8px' }, `Complete os 7 dias de uma lição para ganhar uma figurinha. Você tem ${figsTodas} de ${FIGS.length}!`),
-      el('div', { class: 'album' }, Array.from({ length: slots }, (_, i) => lista[i] ? el('div', { class: 'sticker got', title: (figInfo(lista[i][1]) || [])[1] || '' }, figEl(lista[i][1])) : el('div', { class: 'sticker off' }, '?'))),
+      el('p', { class: 'small', style: 'margin:0 0 8px' }, `Leia os 7 dias da lição ou responda todos os quizzes dela para ganhar a figurinha da semana. Toque numa figurinha para ver de perto! Você tem ${figsTodas} de ${FIGS.length}!`),
+      el('div', { class: 'album' }, Array.from({ length: slots }, (_, i) => lista[i] ? (() => { const b = el('button', { type: 'button', class: 'sticker got', title: (figInfo(lista[i][1]) || [])[1] || '', 'aria-label': 'Ver figurinha ' + ((figInfo(lista[i][1]) || [])[1] || ''), onclick: () => destacaFig(b, lista[i][1]) }, figEl(lista[i][1])); return b; })() : (() => { const o = el('div', { class: 'sticker off', onclick: () => { o.classList.remove('wig'); void o.offsetWidth; o.classList.add('wig'); aviso('Complete uma lição para ganhar esta figurinha! 🌟'); } }, '?'); return o; })())),
       el('h2', null, 'Meu mascote'),
       el('div', { class: 'mascots' }, MASCOTES.map(m => el('button', { class: m === S.mascote ? 'on' : '', 'aria-label': 'Escolher ' + m, onclick: () => { S.mascote = m; salva(); cabecalho(); telaPerfil(); } }, m))),
       nome,
@@ -993,7 +1096,7 @@ let _rotaAtual = location.hash, _rotaAnterior = '';
 async function rota() {
   _rotaAnterior = _rotaAtual; _rotaAtual = location.hash;
   const r = location.hash.replace(/^#/, '').split('/');
-  cabecalho(); parar();
+  cabecalho(); parar(); DIANAV = null;
   try {
     if (!INDEX) await carregaIndex();
     if (r[0] === 'w') await telaDia(r[1], +r[2], +r[3] || 0);
